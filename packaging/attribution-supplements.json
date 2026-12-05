@@ -3,211 +3,256 @@
   "entries": [
     {
       "package": "atk-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk3-rs/00133512bfc8bbb8e9be59b20e93406c6a3eeb21/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "atk-sys",
+          "version": "0.19.0",
+          "path": "Cargo.toml",
+          "sha256": "af5bf9743c51226bee2b2807d6c7ffefc6bd8b749b782f2e03086c32b825b47e",
+          "source": "Cargo.lock package atk-sys 0.19.0 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "cairo-sys-rs",
-      "version": "0.18.2",
+      "version": "0.22.9",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk-rs-core/1ce51ac2eb3e11c34088a7249a17e767e63ee0d9/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "cairo-sys-rs",
+          "version": "0.22.9",
+          "path": "Cargo.toml",
+          "sha256": "beecf00f91e767e724c4faff655c5384da39d7f38c1ffc90e84e792f9996ca21",
+          "source": "Cargo.lock package cairo-sys-rs 0.22.9 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "cargo_metadata",
-      "version": "0.19.2",
+      "version": "0.23.1",
       "license": "MIT",
-      "materials": [{
-        "type": "locked-package",
-        "package": "cargo_metadata",
-        "version": "0.19.2",
-        "path": "Cargo.toml",
-        "sha256": "69b8d90a5855062a89a81138122eca95bb0ba67280a3eccf17e5972f89921727",
-        "source": "Cargo.lock package cargo_metadata 0.19.2 exact published authorship metadata"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "cargo_metadata",
+          "version": "0.23.1",
+          "path": "Cargo.toml",
+          "sha256": "d959a912156ea9280cee6b17d34527f22ce2dc6ddc643820053ddb9d0fd3c9f1",
+          "source": "Cargo.lock package cargo_metadata 0.23.1 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "gdk-pixbuf-sys",
-      "version": "0.18.0",
+      "version": "0.22.9",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk-rs-core/be5974f3cc84d4bd89e16836edb973896581fcdf/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "gdk-pixbuf-sys",
+          "version": "0.22.9",
+          "path": "Cargo.toml",
+          "sha256": "fc3d9fb16e37934eb4dfe9c6507539ad734b89fd1600550207fe0ca3511d0805",
+          "source": "Cargo.lock package gdk-pixbuf-sys 0.22.9 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "gdk-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk3-rs/00133512bfc8bbb8e9be59b20e93406c6a3eeb21/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "gdk-sys",
+          "version": "0.19.0",
+          "path": "Cargo.toml",
+          "sha256": "84a6aee87505c8642ad96c2056c68324bf46a52acb6568fb8ae049b1f2a6380c",
+          "source": "Cargo.lock package gdk-sys 0.19.0 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "gdkwayland-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk3-rs/00133512bfc8bbb8e9be59b20e93406c6a3eeb21/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "gdkwayland-sys",
+          "version": "0.19.0",
+          "path": "Cargo.toml",
+          "sha256": "6df344996d440e32191790aab771313cb975f22d87fdce4b5c5a85242dc3076f",
+          "source": "Cargo.lock package gdkwayland-sys 0.19.0 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "gdkx11-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk3-rs/00133512bfc8bbb8e9be59b20e93406c6a3eeb21/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "gdkx11-sys",
+          "version": "0.19.0",
+          "path": "Cargo.toml",
+          "sha256": "13e0a1f90a26b634cf4b72e26101e9e81472bed191be3c722b292a01914b5ebb",
+          "source": "Cargo.lock package gdkx11-sys 0.19.0 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "gio-sys",
-      "version": "0.18.1",
+      "version": "0.22.11",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk-rs-core/854c9b0592fb3a3865caa3e8538a5dda98399c0c/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "gio-sys",
+          "version": "0.22.11",
+          "path": "Cargo.toml",
+          "sha256": "275588966bb5fdaf868aec401b159af4c88385fc78109f96cbd116771ea8a53b",
+          "source": "Cargo.lock package gio-sys 0.22.11 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "glib-sys",
-      "version": "0.18.1",
+      "version": "0.22.11",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk-rs-core/854c9b0592fb3a3865caa3e8538a5dda98399c0c/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "glib-sys",
+          "version": "0.22.11",
+          "path": "Cargo.toml",
+          "sha256": "9962434b35cbe61277417588b5b76144460dc426ab9fdcab13c3a29ef7ce72a6",
+          "source": "Cargo.lock package glib-sys 0.22.11 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "gobject-sys",
-      "version": "0.18.0",
+      "version": "0.22.9",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk-rs-core/601a4c6779f14157248985616990f75be622ec69/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "gobject-sys",
+          "version": "0.22.9",
+          "path": "Cargo.toml",
+          "sha256": "592abeff5453f63e4813ff5963cff82a2ca006a357254f63144d8677ad6e60a1",
+          "source": "Cargo.lock package gobject-sys 0.22.9 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "gtk-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk3-rs/00133512bfc8bbb8e9be59b20e93406c6a3eeb21/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "gtk-sys",
+          "version": "0.19.0",
+          "path": "Cargo.toml",
+          "sha256": "cb5f06bc2bbdb12a6373b01eeefee5ab9341a15f32aa80b17b6f40b888ee4649",
+          "source": "Cargo.lock package gtk-sys 0.19.0 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "ident_case",
       "version": "1.0.1",
       "license": "MIT/Apache-2.0",
-      "materials": [{
-        "type": "locked-package",
-        "package": "ident_case",
-        "version": "1.0.1",
-        "path": "src/lib.rs",
-        "sha256": "514f0c716fba1e8fbeefc118848655ceafa22fd24787ca28c0e7c2143d5c7175",
-        "source": "Cargo.lock package ident_case 1.0.1 exact source copyright and license notice"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "ident_case",
+          "version": "1.0.1",
+          "path": "src/lib.rs",
+          "sha256": "514f0c716fba1e8fbeefc118848655ceafa22fd24787ca28c0e7c2143d5c7175",
+          "source": "Cargo.lock package ident_case 1.0.1 exact source copyright and license notice"
+        }
+      ]
     },
     {
       "package": "pango-sys",
-      "version": "0.18.0",
+      "version": "0.22.11",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/gtk-rs-COPYRIGHT",
-        "sha256": "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
-        "source": "https://raw.githubusercontent.com/gtk-rs/gtk-rs-core/be5974f3cc84d4bd89e16836edb973896581fcdf/COPYRIGHT"
-      }]
-    },
-    {
-      "package": "winnow",
-      "version": "0.5.40",
-      "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/winnow-COPYRIGHT",
-        "sha256": "472ecdadaee65c564f323a4fcb3f1ef21a23bd51dddb6d8d336f32122a680cd1",
-        "source": "https://raw.githubusercontent.com/winnow-rs/winnow/7613e84fe15f9f460f5c759e81d21fac31d0cde0/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "pango-sys",
+          "version": "0.22.11",
+          "path": "Cargo.toml",
+          "sha256": "bb689ccb4775c2afe4b9e697aeda5d64322d8f328163d7557ebf7b3324c1dcd6",
+          "source": "Cargo.lock package pango-sys 0.22.11 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "winnow",
       "version": "1.0.3",
       "license": "MIT",
-      "materials": [{
-        "type": "vendored",
-        "path": "packaging/attribution-supplements/winnow-COPYRIGHT",
-        "sha256": "472ecdadaee65c564f323a4fcb3f1ef21a23bd51dddb6d8d336f32122a680cd1",
-        "source": "https://raw.githubusercontent.com/winnow-rs/winnow/aabae22f0426695f72a89fed1de6174e221100b3/COPYRIGHT"
-      }]
+      "materials": [
+        {
+          "type": "vendored",
+          "path": "packaging/attribution-supplements/winnow-COPYRIGHT",
+          "sha256": "472ecdadaee65c564f323a4fcb3f1ef21a23bd51dddb6d8d336f32122a680cd1",
+          "source": "https://raw.githubusercontent.com/winnow-rs/winnow/aabae22f0426695f72a89fed1de6174e221100b3/COPYRIGHT"
+        }
+      ]
     },
     {
       "package": "x11-dl",
       "version": "2.21.0",
       "license": "MIT",
-      "materials": [{
-        "type": "locked-package",
-        "package": "x11-dl",
-        "version": "2.21.0",
-        "path": "Cargo.toml",
-        "sha256": "050489fe79382bf918203cc32e7c5684e8298989ce7420ffa4221c59bd93176c",
-        "source": "Cargo.lock package x11-dl 2.21.0 exact published authorship metadata"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "x11-dl",
+          "version": "2.21.0",
+          "path": "Cargo.toml",
+          "sha256": "050489fe79382bf918203cc32e7c5684e8298989ce7420ffa4221c59bd93176c",
+          "source": "Cargo.lock package x11-dl 2.21.0 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "x11",
       "version": "2.21.0",
       "license": "MIT",
-      "materials": [{
-        "type": "locked-package",
-        "package": "x11",
-        "version": "2.21.0",
-        "path": "Cargo.toml",
-        "sha256": "5cda06af607265aa8a7a9d99d9e40c1bb0674da0d1cc9c4c494d9068adb46186",
-        "source": "Cargo.lock package x11 2.21.0 exact published authorship metadata"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "x11",
+          "version": "2.21.0",
+          "path": "Cargo.toml",
+          "sha256": "5cda06af607265aa8a7a9d99d9e40c1bb0674da0d1cc9c4c494d9068adb46186",
+          "source": "Cargo.lock package x11 2.21.0 exact published authorship metadata"
+        }
+      ]
     },
     {
       "package": "zmij",
       "version": "1.0.21",
       "license": "MIT",
-      "materials": [{
-        "type": "locked-package",
-        "package": "zmij",
-        "version": "1.0.21",
-        "path": "Cargo.toml",
-        "sha256": "08f0f39b8b92d1a11c99d7dcf149455d8430f850cdd67d9b19091b919ca59c85",
-        "source": "Cargo.lock package zmij 1.0.21 exact published authorship metadata"
-      }]
+      "materials": [
+        {
+          "type": "locked-package",
+          "package": "zmij",
+          "version": "1.0.21",
+          "path": "Cargo.toml",
+          "sha256": "08f0f39b8b92d1a11c99d7dcf149455d8430f850cdd67d9b19091b919ca59c85",
+          "source": "Cargo.lock package zmij 1.0.21 exact published authorship metadata"
+        }
+      ]
     }
   ]
 }
