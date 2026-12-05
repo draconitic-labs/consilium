@@ -42,7 +42,7 @@
     },
     {
       "package": "selectors",
-      "version": "0.38.0",
+      "version": "0.41.0",
       "license": "MPL-2.0",
       "materials": [
         {
@@ -56,10 +56,10 @@
         {
           "type": "locked-package",
           "package": "selectors",
-          "version": "0.38.0",
+          "version": "0.41.0",
           "path": "lib.rs",
           "sha256": "d54c6e13e9e952dac17d209171df8657e3cae93beaddace4906150cdec8d02e9",
-          "source": "Cargo.lock package selectors 0.38.0 MPL source notice"
+          "source": "Cargo.lock package selectors 0.41.0 MPL source notice"
         }
       ]
     },
