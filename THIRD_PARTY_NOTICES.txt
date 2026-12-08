@@ -22,7 +22,7 @@ reviewed hashes in packaging/bundled-assets.json.
 This generated file records upstream terms and notices; it does not replace
 the upstream license terms or make a legal conclusion about them.
 
-Cargo.lock SHA-256: 8cb344b9e0df817763e53dab43839f29826c6a60f5563778da6734f8056919c8
+Cargo.lock SHA-256: 3dc44725a789318d9cef53720140aff643e0c813276ff5f4f4f3074232f25926
 Complete locked third-party inventory: 554 packages
 Native release-target dependency set: 336 packages
 Included release-target materials: 606 files
@@ -2377,12 +2377,12 @@ Upstream repository: https://github.com/rust-phf/rust-phf
 Source package: https://crates.io/crates/phf_shared/0.14.0
 Source archive: https://crates.io/api/v1/crates/phf_shared/0.14.0/download
 
-Package: pin-project-lite 0.2.17
+Package: pin-project-lite 0.2.19
 Declared license: Apache-2.0 OR MIT
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Upstream repository: https://github.com/taiki-e/pin-project-lite
-Source package: https://crates.io/crates/pin-project-lite/0.2.17
-Source archive: https://crates.io/api/v1/crates/pin-project-lite/0.2.17/download
+Source package: https://crates.io/crates/pin-project-lite/0.2.19
+Source archive: https://crates.io/api/v1/crates/pin-project-lite/0.2.19/download
 
 Package: pkg-config 0.3.34
 Declared license: MIT OR Apache-2.0
@@ -2905,12 +2905,12 @@ Upstream repository: https://github.com/serde-rs/serde
 Source package: https://crates.io/crates/serde_derive_internals/0.29.1
 Source archive: https://crates.io/api/v1/crates/serde_derive_internals/0.29.1/download
 
-Package: serde_json 1.0.154
+Package: serde_json 1.0.157
 Declared license: MIT OR Apache-2.0
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Upstream repository: https://github.com/serde-rs/json
-Source package: https://crates.io/crates/serde_json/1.0.154
-Source archive: https://crates.io/api/v1/crates/serde_json/1.0.154/download
+Source package: https://crates.io/crates/serde_json/1.0.157
+Source archive: https://crates.io/api/v1/crates/serde_json/1.0.157/download
 
 Package: serde_repr 0.1.20
 Declared license: MIT OR Apache-2.0
@@ -37749,12 +37749,12 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ----- END UPSTREAM MATERIAL -----
 
-Package: pin-project-lite 0.2.17
+Package: pin-project-lite 0.2.19
 Declared license: Apache-2.0 OR MIT
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Upstream repository: https://github.com/taiki-e/pin-project-lite
-Source package: https://crates.io/crates/pin-project-lite/0.2.17
-Source archive: https://crates.io/api/v1/crates/pin-project-lite/0.2.17/download
+Source package: https://crates.io/crates/pin-project-lite/0.2.19
+Source archive: https://crates.io/api/v1/crates/pin-project-lite/0.2.19/download
 
 Material: LICENSE-APACHE
 Material origin: locked Cargo source archive path: LICENSE-APACHE
@@ -44967,12 +44967,12 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ----- END UPSTREAM MATERIAL -----
 
-Package: serde_json 1.0.154
+Package: serde_json 1.0.157
 Declared license: MIT OR Apache-2.0
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Upstream repository: https://github.com/serde-rs/json
-Source package: https://crates.io/crates/serde_json/1.0.154
-Source archive: https://crates.io/api/v1/crates/serde_json/1.0.154/download
+Source package: https://crates.io/crates/serde_json/1.0.157
+Source archive: https://crates.io/api/v1/crates/serde_json/1.0.157/download
 
 Material: LICENSE-APACHE
 Material origin: locked Cargo source archive path: LICENSE-APACHE
