@@ -98,6 +98,25 @@
       ]
     },
     {
+      "name": "Michroma",
+      "version": "1.100",
+      "license": "OFL-1.1",
+      "source": "https://github.com/google/fonts/tree/4ca0406654c07735784e64d40b1b1c4f94f9ea29/ofl/michroma",
+      "files": [
+        {
+          "path": "desktop/ui/fonts/Michroma-Regular.ttf",
+          "sha256": "b62301163788bc5b7f8fcac0b74b184e34e1827e577b499ecb724da065098f87"
+        }
+      ],
+      "materials": [
+        {
+          "path": "desktop/ui/fonts/licenses/Michroma-OFL.txt",
+          "origin": "ofl/michroma/OFL.txt in google/fonts at commit 4ca0406654c07735784e64d40b1b1c4f94f9ea29",
+          "sha256": "33c39ce59a45bfb0dae3280e98bdb46be59d6d68efc62d4dc5fae90a26d2f393"
+        }
+      ]
+    },
+    {
       "name": "webgl-noise",
       "version": "6abed1e77ed1e18b181627c35f688eb30c9fe75e",
       "license": "MIT",

@@ -467,7 +467,7 @@ while IFS=$'\t' read -r path expected_hash; do
     fail "bundled asset $path has SHA-256 $actual_hash, expected $expected_hash"
 done < <(jq -r '.entries[] | (.files[], .materials[]) | [.path, .sha256] | @tsv' "$bundled_assets")
 comm -23 \
-  <(find desktop/ui/fonts -maxdepth 1 -type f -name '*.woff2' | sort) \
+  <(find desktop/ui/fonts -maxdepth 1 -type f \( -name '*.woff2' -o -name '*.ttf' \) | sort) \
   <(jq -r '.entries[].files[].path' "$bundled_assets" | sort) >"$work_dir/unlisted-assets"
 if [[ -s "$work_dir/unlisted-assets" ]]; then
   fail "fonts without a bundled-asset notice entry: $(tr '\n' ' ' <"$work_dir/unlisted-assets")"
