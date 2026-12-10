@@ -28,7 +28,7 @@ const agentToggle = $("agent-toggle");
 const routingProfileSelect = $("routing-profile-select");
 const requestState = window.ConsiliumRequestState;
 const fieldState = window.ConsiliumFieldState;
-const GROK_DEFAULT_MODEL = "grok-4.5";
+const GROK_DEFAULT_MODEL = "grok-4.7";
 
 let invoke, listen;
 let messages = []; // {role, content} — sent to the backend
