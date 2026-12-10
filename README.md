@@ -87,9 +87,9 @@ reviewed supplement set supplies concrete upstream attribution for nineteen
 generic MIT materials. `packaging/generate-third-party-notices.sh --check`
 fails on stale metadata, changed material, incomplete reviewed coverage, or an
 unresolved package. Its last section covers the assets bundled into the
-desktop interface: the Inter, Space Grotesk, Geist Mono, JetBrains Mono and
-Michroma fonts (SIL Open Font License 1.1) and the MIT-licensed noise
-functions used by the particle field, each checked against the hashes in
+desktop interface: the Inter, Michroma and JetBrains Mono fonts (SIL Open
+Font License 1.1) and the MIT-licensed noise functions used by the particle
+field, each checked against the hashes in
 `packaging/bundled-assets.json`.
 
 The desktop currently supports these active routes:
