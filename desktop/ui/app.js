@@ -267,7 +267,7 @@ async function bootField() {
   if (fieldWanted.motion && !reduced && !emptyState.hidden && !fieldSwitching && !f.isFallback()) {
     // the wordmark forms from the particles, then becomes the iris
     try {
-      await document.fonts.load('700 150px "Space Grotesk"');
+      await document.fonts.load('104px "Michroma"');
     } catch {
       // the wordmark falls back to the system face
     }
@@ -276,7 +276,7 @@ async function bootField() {
     f.setIdle(false);
     f.setFormation(
       "text",
-      { text: "CONSILIUM", fontPx: 150, cx: iris.cx || 0, cy: iris.cy || 0.3, width: 1.05 },
+      { text: "CONSILIUM", fontPx: 104, cx: iris.cx || 0, cy: iris.cy || 0.3, width: 1.05 },
       0.95
     );
     await new Promise((resolve) => setTimeout(resolve, 1400));
