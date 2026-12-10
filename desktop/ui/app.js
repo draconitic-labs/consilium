@@ -1268,6 +1268,8 @@ function ensureModelOption(modelId, source = "saved session", template = null) {
 
 function compactContext(tokens) {
   if (!Number.isFinite(tokens) || tokens <= 0) return "";
+  // rounded down, so a 1,048,576-token window reads 1M and none is overstated
+  if (tokens >= 1_000_000) return `${Math.floor(tokens / 100_000) / 10}M context`;
   if (tokens >= 1000) return `${Math.round(tokens / 1000)}K context`;
   return `${tokens} context`;
 }
