@@ -622,7 +622,7 @@ pub async fn ensure_server(
     // also stops any helper processes the engine started.
     let memory_max = std::env::var("CONSILIUM_LOCAL_MEMORY_MAX")
         .ok()
-        .filter(|v| !v.trim().is_empty())
+        .and_then(|v| memory_size(v.trim()))
         .unwrap_or_else(default_memory_max);
     let unit = format!("consilium-engine-{port}.scope");
     let (mut process, unit) = match which("systemd-run") {
@@ -724,6 +724,24 @@ pub async fn ensure_server(
 
 /// A memory cap for the engine's scope: 80% of this computer's memory, so a
 /// model that does not fit stops the engine instead of the desktop.
+/// A systemd memory size, rebuilt from its parts so nothing else reaches
+/// systemd-run: a number with an optional K, M, G or T, a percentage, or
+/// "infinity".
+fn memory_size(value: &str) -> Option<String> {
+    if value == "infinity" {
+        return Some("infinity".to_string());
+    }
+    let unit = ["K", "M", "G", "T", "%"]
+        .into_iter()
+        .find(|unit| value.ends_with(unit))
+        .unwrap_or("");
+    let number = &value[..value.len() - unit.len()];
+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(format!("{}{unit}", number.parse::<u64>().ok()?))
+}
+
 fn default_memory_max() -> String {
     std::fs::read_to_string("/proc/meminfo")
         .ok()
@@ -924,6 +942,16 @@ mod tests {
         assert_eq!(listening_uids(table, 8080), [1000, 1001]);
         assert_eq!(listening_uids(table, 11211), [1003]);
         assert!(listening_uids(table, 9000).is_empty());
+    }
+
+    #[test]
+    fn only_memory_sizes_reach_systemd() {
+        for good in ["24G", "800M", "80%", "1048576", "infinity"] {
+            assert_eq!(memory_size(good).as_deref(), Some(good));
+        }
+        for bad in ["", "G", "24GB", "1G --property=x", "-1", "24 G", "+5G"] {
+            assert_eq!(memory_size(bad), None, "{bad}");
+        }
     }
 
     #[cfg(target_os = "linux")]
