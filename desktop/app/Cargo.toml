@@ -1,0 +1,25 @@
+[package]
+name = "consilium-app"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+authors = ["Draconitic Labs <support@draconitic.com>"]
+homepage = "https://ai.draconitic.com/consilium"
+repository = "https://github.com/draconitic-labs/consilium"
+description = "Consilium's desktop window, native Rust on wisp"
+publish = false
+
+[[bin]]
+name = "consilium"
+path = "src/main.rs"
+
+[dependencies]
+# wisp, a native window toolkit in plain Rust with no dependencies of its own,
+# pinned to a reviewed commit.
+wisp = { git = "https://github.com/draconitic-labs/wisp", rev = "c9d4a803c7660f61c0c2c98b3fabb722efc50025" }
+consilium-backend = { path = "../backend" }
+consilium-field = { path = "../field" }
+
+[lints.rust]
+unsafe_code = "forbid"
