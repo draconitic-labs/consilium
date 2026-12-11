@@ -246,13 +246,35 @@ impl AgentsState {
     }
 
     fn typing_target(&self, id: &str) -> Result<KonsoleRef, String> {
-        let konsole = self.record(id)?.konsole.ok_or_else(|| {
+        let record = self.record(id)?;
+        let konsole = record.konsole.ok_or_else(|| {
             "This agent is not running in a Konsole tab Consilium can reach.".to_string()
         })?;
         if !konsole.can_type {
             return Err(konsole_input_error(String::new()));
         }
-        Ok(konsole)
+        // Once the agent exits, its tab's shell takes the keys, and typed
+        // text would run as a command there.
+        let path = format!("/Sessions/{}", konsole.session);
+        let read = |method: &str| {
+            qdbus(&[&konsole.service, &path, method])
+                .ok()
+                .and_then(|value| value.trim().parse::<i64>().ok())
+        };
+        let alive = record
+            .info
+            .pid
+            .is_none_or(|pid| Path::new(&format!("/proc/{pid}")).exists());
+        match (
+            alive,
+            read("org.kde.konsole.Session.foregroundProcessId"),
+            read("org.kde.konsole.Session.processId"),
+        ) {
+            (true, Some(foreground), Some(shell)) if foreground > 0 && foreground != shell => {
+                Ok(konsole)
+            }
+            _ => Err("Not typed: the agent is no longer in the foreground of its Konsole tab, so the text would reach the shell.".to_string()),
+        }
     }
 
     /// Sends `text` to a Codex thread through the app-server daemon. The
@@ -304,6 +326,20 @@ impl AgentsState {
             .map_err(|error| format!("The inbox socket is not reachable: {error}"))?;
         if !metadata.file_type().is_socket() {
             return Err("Refusing to send: the inbox path is not a socket.".to_string());
+        }
+        // The session's token goes only to a socket this user made, in a
+        // folder only this user can change.
+        {
+            use std::os::unix::fs::MetadataExt;
+            let me = std::fs::metadata("/proc/self").map(|m| m.uid()).ok();
+            let folder = socket.parent().and_then(|dir| std::fs::metadata(dir).ok());
+            let safe_folder =
+                folder.is_some_and(|dir| Some(dir.uid()) == me && dir.mode() & 0o022 == 0);
+            if Some(metadata.uid()) != me || !safe_folder {
+                return Err(
+                    "Refusing to send: the inbox socket does not belong to you.".to_string()
+                );
+            }
         }
         let session_id = record.info.session_id.clone().unwrap_or_default();
         let mut stream = UnixStream::connect(&socket)
@@ -430,7 +466,14 @@ pub fn launch_in_terminal(kind: &str, cwd: &str) -> Result<String, String> {
         ) else {
             continue;
         };
-        if Command::new(&bin).args(&args).spawn().is_ok() {
+        let mut command = Command::new(&bin);
+        command.args(&args);
+        for (key, _) in std::env::vars_os() {
+            if carries_a_key(&key.to_string_lossy()) {
+                command.env_remove(&key);
+            }
+        }
+        if command.spawn().is_ok() {
             return Ok(format!(
                 "Started {program} in {terminal} in {}.",
                 dir.display()
@@ -438,6 +481,15 @@ pub fn launch_in_terminal(kind: &str, cwd: &str) -> Result<String, String> {
         }
     }
     Err("No supported terminal emulator was found.".to_string())
+}
+
+/// Variables an agent started from Consilium does not inherit: the cloud API
+/// keys Consilium loaded from its settings, among other credentials. The
+/// SSH agent and the display's authority stay, as a terminal needs them.
+#[cfg(unix)]
+fn carries_a_key(name: &str) -> bool {
+    grok_chat_core::local::sandbox::looks_secret(name)
+        && !matches!(name, "SSH_AUTH_SOCK" | "XAUTHORITY" | "ICEAUTHORITY")
 }
 
 #[cfg(not(unix))]
@@ -857,6 +909,21 @@ fn is_daemon(process: &CodexProcess) -> bool {
     process.args.iter().any(|arg| arg == "app-server")
 }
 
+/// Whether this user runs process `pid`; other accounts' agents are theirs.
+fn own_process(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let uid = |path: String| std::fs::metadata(path).map(|m| m.uid()).ok();
+        uid(format!("/proc/{pid}")).is_some_and(|owner| Some(owner) == uid("/proc/self".into()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        false
+    }
+}
+
 fn codex_processes() -> Vec<CodexProcess> {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return Vec::new();
@@ -874,7 +941,7 @@ fn codex_processes() -> Vec<CodexProcess> {
         let Ok(comm) = std::fs::read_to_string(format!("/proc/{pid}/comm")) else {
             continue;
         };
-        if comm.trim() != "codex" {
+        if comm.trim() != "codex" || !own_process(pid) {
             continue;
         }
         let args: Vec<String> = std::fs::read(format!("/proc/{pid}/cmdline"))
@@ -1631,6 +1698,17 @@ mod tests {
             claude_project_slug("/media/user/My Drive/site.work"),
             "-media-user-My-Drive-site-work"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn launched_agents_get_no_api_keys() {
+        for name in ["XAI_API_KEY", "ANTHROPIC_API_KEY", "GITHUB_TOKEN"] {
+            assert!(carries_a_key(name), "{name}");
+        }
+        for name in ["SSH_AUTH_SOCK", "XAUTHORITY", "PATH", "DISPLAY"] {
+            assert!(!carries_a_key(name), "{name}");
+        }
     }
 
     #[test]

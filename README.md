@@ -516,41 +516,66 @@ llama.cpp, `GET /props` and `timings` are read instead.
 | `CONSILIUM_LOCAL_NO_SCOPE` | unset | Start the engine directly, not in a systemd scope |
 | `CONSILIUM_LOCAL_KEEP_SERVER` | unset | Keep the model loaded after Consilium exits |
 | `CONSILIUM_LLAMA_SERVER`, `CONSILIUM_LLAMA_ARGS` | `llama-server` on `PATH` | The llama.cpp binary and extra flags |
-| `CONSILIUM_LOCAL_WORKSPACE` | home folder | The folder the local agent's tools may change |
+| `CONSILIUM_LOCAL_WORKSPACE` | a scratch folder | The folder the local agent's tools may change (never home itself) |
+| `CONSILIUM_LOCAL_READ` | none | More folders the agent may read, separated like `PATH` |
 | `CONSILIUM_LOCAL_NETWORK` | unset | `1` lets the agent's sandboxed commands use the network |
 | `CONSILIUM_LOCAL_UNSANDBOXED` | unset | `1` runs shell commands without a sandbox where none is available |
 
 ### What the local agent may do
 
 With **Tools** on, a local model gets six tools: `bash`, `read_file`,
-`write_file`, `edit_file`, `search` and `list_dir`. A local model acts on
-whatever the engine returns, and files or command output it reads can carry
-instructions of their own, so its tools are boxed in the way the cloud agent
-routes are (Codex's workspace-write sandbox, Claude Code's permission mode):
+`write_file`, `edit_file`, `search` and `list_dir`. It acts on whatever the
+engine returns, and files or command output it reads can carry instructions
+of their own. There are no approval prompts, so the sandbox is the boundary.
+It is built from what the agent may see, not from a list of what it may not:
 
-- Shell commands run under [bubblewrap](https://github.com/containers/bubblewrap)
-  with the file system read-only except the workspace (your home folder, or
-  `CONSILIUM_LOCAL_WORKSPACE`), no network, no session bus or other sockets,
-  a fresh `/tmp`, and an environment without credentials. Where bubblewrap is
-  not available (macOS, Windows, some containers), shell commands are refused
-  unless you set `CONSILIUM_LOCAL_UNSANDBOXED=1`.
-- Hidden files and folders at the top of your home folder (shell start-up
-  files, `~/.config`, `~/.local/bin`) and `~/bin` stay read-only, so nothing
-  can be planted that runs later outside the sandbox. The file tools also
-  never write `.git` internals or `.env` files, and resolve symbolic links
-  before checking.
-- SSH and GnuPG keys, cloud CLI and provider sign-ins (`~/.aws`, `~/.config/gh`,
-  `~/.claude`, `~/.codex` and others) and Consilium's own settings, which hold
-  your API keys, are hidden from both the shell and the file tools.
+- **One workspace can be changed**: `CONSILIUM_LOCAL_WORKSPACE`, or, when
+  that is not set, an empty scratch folder in `~/.cache/consilium`. Your home
+  folder (or a folder that holds it) is never accepted as the workspace, so
+  shell start-up files, settings and programs on `PATH` cannot be changed to
+  run something later.
+- **Inside the workspace**, everything else is the agent's to change, just as
+  with Codex's workspace-write sandbox. Review its changes before you build
+  or run them outside the sandbox. Some things stay read-only: `.git` folders,
+  the settings other coding agents and editors act on (`CLAUDE.md`,
+  `AGENTS.md`, `.claude`, `.codex`, `.mcp.json`, `.vscode` and the like) and
+  model folders. `.env` files are hidden, though `.env.example` is not. The
+  file tools refuse to create those names; a shell command could still create
+  one that did not exist yet, which is another reason to review the changes.
+- **Outside the workspace**, the rest of your home folder is hidden. The
+  exceptions are toolchains (`~/.cargo`, `~/.rustup`, `~/.local/bin`, `~/go`,
+  `~/.nvm` and the like, plus your git settings), which stay read-only, and
+  folders you add with `CONSILIUM_LOCAL_READ`. System files outside home are
+  readable. Keys and sign-in data (`~/.ssh`, `~/.gnupg`, cloud and provider
+  sign-ins, registry tokens, Consilium's own settings with your API keys) stay
+  hidden even inside the folders the agent can see.
+- **Shell commands** run under
+  [bubblewrap](https://github.com/containers/bubblewrap) with exactly that
+  view, plus:
+  - no network, and no session bus or other sockets (`/run` and `/tmp` are
+    replaced);
+  - a cleared environment with no API keys;
+  - their own process and user namespaces, with no further user namespaces
+    allowed.
+
+  Output is capped in memory. Where bubblewrap is not available (macOS,
+  Windows, some containers), shell commands are refused unless you set
+  `CONSILIUM_LOCAL_UNSANDBOXED=1`, and `search` stays inside the workspace.
+- `CONSILIUM_LOCAL_NETWORK=1` gives commands this computer's network. That
+  includes services listening on it and, on an X11 desktop, the display, so
+  turn it on only for tasks you trust.
 - As a second guard, commands that plainly delete files, ask for
   administrator rights, push or discard git work, write to disks or stop the
   system are refused. That check reads the command's text, so it catches
   mistakes; the sandbox is what bounds a command.
-- An engine on a local port is used only when your own account runs it
-  (checked on Linux from the socket's owner), so another user of the same
-  computer cannot answer in its place and drive the tools. Engines listed in
-  `CONSILIUM_LOCAL_ENDPOINTS` are trusted as listed; anything else, such as a
-  saved chat pointing elsewhere, is refused.
+- A tool call the model writes as text is run only when it ends the reply,
+  outside a code block, so a call quoted from a file it read is not run.
+- An engine on a local port is used only when your own account runs it. On
+  Linux this is checked from the socket's owner before every request, so
+  another user of the same computer cannot answer in its place and drive the
+  tools. Engines listed in `CONSILIUM_LOCAL_ENDPOINTS` are trusted as listed.
+  Anything else, such as a saved chat pointing elsewhere, is refused. The
+  engine does not inherit your API keys.
 
 ## Contributing and support
 

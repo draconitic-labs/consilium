@@ -1160,6 +1160,12 @@ impl App for ConsApp {
                 }
             }
             Msg::Link(url) => {
+                // A mail link opens a message to its address; what follows
+                // it (a subject, a body, a file to attach) is dropped.
+                let url = match url.strip_prefix("mailto:") {
+                    Some(rest) => format!("mailto:{}", rest.split(['?', '#']).next().unwrap_or("")),
+                    None => url,
+                };
                 if url.starts_with("http://")
                     || url.starts_with("https://")
                     || url.starts_with("mailto:")

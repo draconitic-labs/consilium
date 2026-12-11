@@ -256,7 +256,8 @@ impl LocalBackend {
         ))
         .await;
 
-        let policy = sandbox::Policy::from_env();
+        let agent_dir = server::state_dir().join("local-agent");
+        let policy = sandbox::Policy::from_env(&agent_dir);
         let cwd = policy.workspace.clone();
         let texts = trimmed_texts(&messages);
         let remembered = self.lock().memory.clone().filter(|memory| {
@@ -295,7 +296,7 @@ impl LocalBackend {
             reasoning_end: info.reasoning_end,
             context_tokens,
         };
-        let mut workspace = tools::Workspace::new(policy, server::state_dir().join("local-agent"));
+        let mut workspace = tools::Workspace::new(policy, agent_dir);
         let outcome = harness::run(&session, wire, agent, &mut workspace, ui).await?;
         let mut texts = texts;
         texts.push(("assistant".to_string(), comparable(&outcome.answer)));
