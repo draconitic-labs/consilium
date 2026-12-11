@@ -312,7 +312,6 @@ impl AgentsState {
     #[cfg(unix)]
     pub fn send_inbox_message(&self, id: &str, text: &str) -> Result<String, String> {
         use std::io::Write;
-        use std::os::unix::fs::FileTypeExt;
         use std::os::unix::net::UnixStream;
 
         validate_send_text(text)?;
@@ -323,25 +322,8 @@ impl AgentsState {
         let socket = record
             .socket
             .ok_or_else(|| "This agent has no cross-session inbox.".to_string())?;
-        let metadata = std::fs::symlink_metadata(&socket)
-            .map_err(|error| format!("The inbox socket is not reachable: {error}"))?;
-        if !metadata.file_type().is_socket() {
-            return Err("Refusing to send: the inbox path is not a socket.".to_string());
-        }
-        // The session's token goes only to a socket this user made, in a
-        // folder only this user can change.
-        {
-            use std::os::unix::fs::MetadataExt;
-            let me = std::fs::metadata("/proc/self").map(|m| m.uid()).ok();
-            let folder = socket.parent().and_then(|dir| std::fs::metadata(dir).ok());
-            let safe_folder =
-                folder.is_some_and(|dir| Some(dir.uid()) == me && dir.mode() & 0o022 == 0);
-            if Some(metadata.uid()) != me || !safe_folder {
-                return Err(
-                    "Refusing to send: the inbox socket does not belong to you.".to_string()
-                );
-            }
-        }
+        // The session's token goes only to a socket this user made.
+        own_socket(&socket)?;
         let session_id = record.info.session_id.clone().unwrap_or_default();
         let mut stream = UnixStream::connect(&socket)
             .map_err(|error| format!("Could not connect to the inbox: {error}"))?;
@@ -1591,6 +1573,31 @@ fn codex_events(value: &Value, events: &mut Vec<FeedEvent>) {
 
 // ---------------------------------------------------------------- helpers
 
+/// Checks that `socket` is a socket this user made, in a folder only this
+/// user can change, before anything is sent to it.
+#[cfg(unix)]
+pub(crate) fn own_socket(socket: &Path) -> Result<(), String> {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let metadata = std::fs::symlink_metadata(socket)
+        .map_err(|error| format!("{} is not reachable: {error}", socket.display()))?;
+    if !metadata.file_type().is_socket() {
+        return Err(format!(
+            "Refusing to send: {} is not a socket.",
+            socket.display()
+        ));
+    }
+    let me = std::fs::metadata("/proc/self").map(|m| m.uid()).ok();
+    let folder = socket.parent().and_then(|dir| std::fs::metadata(dir).ok());
+    let safe_folder = folder.is_some_and(|dir| Some(dir.uid()) == me && dir.mode() & 0o022 == 0);
+    if Some(metadata.uid()) != me || !safe_folder {
+        return Err(format!(
+            "Refusing to send: {} does not belong to you.",
+            socket.display()
+        ));
+    }
+    Ok(())
+}
+
 /// The peer token Claude Code publishes for a live session's inbox, from
 /// `~/.claude/sessions/<pid>.<hash>.key`, checked against the process start.
 #[cfg(unix)]
@@ -1701,6 +1708,26 @@ mod tests {
             claude_project_slug("/media/user/My Drive/site.work"),
             "-media-user-My-Drive-site-work"
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn messages_go_only_to_our_own_sockets() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("consilium-socket-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let socket = dir.join("s.sock");
+        let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        assert!(own_socket(&socket).is_ok());
+        let plain = dir.join("plain");
+        std::fs::write(&plain, "").unwrap();
+        assert!(own_socket(&plain).is_err());
+        assert!(own_socket(&dir.join("missing.sock")).is_err());
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(own_socket(&socket).is_err());
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[cfg(unix)]
