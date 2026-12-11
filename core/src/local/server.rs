@@ -518,17 +518,18 @@ impl ServerRecord {
 
     /// SIGTERM, or SIGKILL when `kill`, to the whole scope when there is one.
     fn signal(&self, kill: bool) {
-        if let Some(unit) = &self.unit {
-            systemctl_kill(unit, if kill { "SIGKILL" } else { "SIGTERM" });
-            return;
-        }
-        #[cfg(unix)]
-        unsafe {
-            // SAFETY: plain signal to a pid we started and just checked.
-            libc::kill(
-                self.pid as i32,
-                if kill { libc::SIGKILL } else { libc::SIGTERM },
-            );
+        match &self.unit {
+            Some(unit) => systemctl_kill(unit, if kill { "SIGKILL" } else { "SIGTERM" }),
+            #[cfg(unix)]
+            None => unsafe {
+                // SAFETY: plain signal to a pid we started and just checked.
+                libc::kill(
+                    self.pid as i32,
+                    if kill { libc::SIGKILL } else { libc::SIGTERM },
+                );
+            },
+            #[cfg(not(unix))]
+            None => {}
         }
     }
 
