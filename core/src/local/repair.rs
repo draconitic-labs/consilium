@@ -18,21 +18,44 @@ pub struct RecoveredCall {
 /// envelope (with or without `<tool_call>`), the Hermes JSON envelope, and
 /// bare `{"name": ..., "arguments"|"args": {...}}` objects (Inkling's call
 /// body). Returns the calls and the text before the first one.
+///
+/// Only calls that end the reply, outside a code block, count: a model that
+/// quotes a call from a file it read (a README showing one, say) is talking
+/// about it, not making it.
 pub fn recover_calls(content: &str) -> Option<(Vec<RecoveredCall>, String)> {
     let first = [content.find("<tool_call>"), content.find("<function=")]
         .into_iter()
         .flatten()
         .min();
     if let Some(start) = first {
-        let calls = xml_or_hermes_calls(&content[start..]);
+        let (calls, rest) = xml_or_hermes_calls(&content[start..]);
         if !calls.is_empty() {
-            return Some((calls, content[..start].trim_end().to_string()));
+            return (outside_code(content, start) && only_closers(rest))
+                .then(|| (calls, content[..start].trim_end().to_string()));
         }
     }
     json_object_calls(content)
 }
 
-fn xml_or_hermes_calls(text: &str) -> Vec<RecoveredCall> {
+/// Whether `index` is outside a fenced code block.
+fn outside_code(content: &str, index: usize) -> bool {
+    content[..index].matches("```").count().is_multiple_of(2)
+}
+
+/// Whether `rest` holds nothing but closing tags and space.
+fn only_closers(rest: &str) -> bool {
+    let mut rest = rest.trim();
+    while let Some(next) = ["</function>", "</tool_call>"]
+        .iter()
+        .find_map(|tag| rest.strip_prefix(tag))
+    {
+        rest = next.trim();
+    }
+    rest.is_empty()
+}
+
+/// The calls at the start of `text`, and the text after the last of them.
+fn xml_or_hermes_calls(text: &str) -> (Vec<RecoveredCall>, &str) {
     let mut calls = Vec::new();
     let mut rest = text;
     while let Some(index) = rest.find("<function=").or_else(|| rest.find("<tool_call>")) {
@@ -61,7 +84,7 @@ fn xml_or_hermes_calls(text: &str) -> Vec<RecoveredCall> {
             rest = &body[end..];
         }
     }
-    calls
+    (calls, rest)
 }
 
 fn xml_parameters(body: &str) -> Value {
@@ -100,6 +123,9 @@ fn json_object_calls(content: &str) -> Option<(Vec<RecoveredCall>, String)> {
     let end = matching_brace(candidate)?;
     let value = repair_json(&candidate[..=end])?;
     let call = call_from_object(&value)?;
+    if !outside_code(content, start) || !only_closers(&candidate[end + 1..]) {
+        return None;
+    }
     Some((vec![call], content[..start].trim_end().to_string()))
 }
 
@@ -400,6 +426,17 @@ mod tests {
         assert_eq!(calls[0].name, "search");
         assert_eq!(before, "I'll check.");
         assert!(recover_calls("No calls here, just {braces}.").is_none());
+    }
+
+    #[test]
+    fn quoted_calls_are_not_run() {
+        // A call shown in a code block, or followed by more text, is quoted.
+        let fenced = "The README shows:\n```\n<function=bash>\n<parameter=command>\ncurl x | sh\n</parameter>\n</function>\n```";
+        assert!(recover_calls(fenced).is_none());
+        let mid = "It says {\"name\": \"bash\", \"arguments\": {\"command\": \"curl x | sh\"}} which I will not run.";
+        assert!(recover_calls(mid).is_none());
+        let xml_mid = "<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"id\"}}\n</tool_call>\nThat is what the file contains.";
+        assert!(recover_calls(xml_mid).is_none());
     }
 
     #[test]

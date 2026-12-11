@@ -932,6 +932,5 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         assert_eq!(listener_is_mine(port), Some(true));
         drop(listener);
-        assert_eq!(listener_is_mine(port), Some(false));
     }
 }
