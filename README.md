@@ -344,9 +344,11 @@ desktop/ui (HTML, CSS, JavaScript)       tui (ratatui)
 
 Provider-specific parsers and command builders stay in separate core modules.
 All adapters emit the same text, thought, session, completion, and error event
-types, which keeps streaming and cancellation behavior consistent. Desktop
-session storage lives in the Tauri shell and never forms a required remote
-service.
+types, which keeps streaming and cancellation behavior consistent. The desktop
+app logic (routes, models, sending, saved sessions and the Agents view) lives
+in `desktop/backend`, which both the Tauri shell and the native app in
+`desktop/app` call; session storage never forms a required remote service.
+Local mode lives in `core/src/local`.
 
 ## Build, test, and run
 
@@ -435,6 +437,120 @@ inspection, and release checklist.
 - Images can be pasted, dropped, or selected. Text files are transiently
   inlined into that request; provider image support depends on the selected
   adapter. Durable history stores attachment metadata, not file contents.
+
+## Native desktop app (preview)
+
+`desktop/app` is a new desktop window written in plain Rust on
+[wisp](https://github.com/draconitic-labs/wisp), with no web view. It runs on
+the same app logic as the Tauri app (`desktop/backend`, shared by both) and
+draws its art on the CPU (`desktop/field`): a web of red neurons across a
+true-black window that fires all the time, a cluster of tissue at the centre
+of an empty chat, and a violet surge when you send a prompt or pick an agent.
+The Tauri app stays the packaged release until the native app replaces it.
+
+```bash
+cargo run --locked --release -p consilium-app            # the window
+cargo run --locked --release -p consilium-app -- --still # the art held still
+cargo run --locked --release -p consilium-app -- --shots shots/
+```
+
+`--shots <dir>` draws every view with made-up content into PNG files, with no
+display, providers or saved chats. The window also holds the art still when
+the desktop asks for reduced motion. The icon and in-app mark are in
+`desktop/icons/cluster/`.
+
+- **Chat**: saved chats in an index at the left, the route, model and effort
+  under the message box, and **Tools** (agent mode) beside them.
+- **Agents**: every Claude Code and Codex session running on this computer
+  (Linux), with its subagents, found from the files those tools already
+  write (`~/.claude/sessions`, `~/.claude/projects`, `~/.codex/sessions`).
+  Pick one to follow its messages, reasoning and tool calls live. Messages
+  reach a Claude Code session through its cross-session inbox (it cannot
+  approve permission prompts that way) and a Codex thread through Codex's
+  app-server daemon. **+ Claude Code** and **+ Codex** open a terminal in a
+  folder you type. Typing into a Konsole tab needs Konsole's "Enable the
+  security sensitive parts of the DBus API" setting, which lets every program
+  in your session type into Konsole; leave it off unless you need it.
+
+### Local mode
+
+**Local agent** in the route picker talks to models on this computer through
+Consilium's own harness, tuned per model family (Qwen 4, Qwen 3.8, Inkling 2
+Mini, Gemma, and a generic profile). It adds per-model sampling and reasoning
+levels, a loop watchdog, tool-call repair, steering away from repeated calls,
+and a prompt-cache-friendly history. The conversation carries over when you
+switch routes.
+
+Models come from two places:
+
+1. **Model files** (`.gguf` unless `CONSILIUM_LOCAL_FORMATS` says otherwise)
+   in `~/models`, `~/Models`, llama.cpp's cache, LM Studio's model folders, or
+   the folders in `CONSILIUM_MODEL_DIRS`. When you send, Consilium starts
+   `llama-server` for the chosen file on a free local port, or your own
+   engine when `CONSILIUM_LOCAL_ENGINE` is set, for example
+   `CONSILIUM_LOCAL_ENGINE="/opt/engine/serve --model {model} --port {port} --context {context}"`.
+   On Linux with systemd the engine runs in a memory-capped user scope
+   (`CONSILIUM_LOCAL_MEMORY_MAX`, 80% of memory by default) and its log is in
+   `~/.cache/consilium`. It stops when Consilium exits unless
+   `CONSILIUM_LOCAL_KEEP_SERVER` is set.
+2. **An engine you started**, on a usual local port (8080, 11434, 1234, 8000,
+   5000, 8081, 8888) or listed in `CONSILIUM_LOCAL_ENDPOINTS`.
+
+The engine contract is the OpenAI-style `GET /v1/models` and streaming
+`POST /v1/chat/completions` with tools. Optional extras: `reasoning_effort`
+and `reasoning_budget_tokens` on requests; `GET /v1/engine` returning
+`{"context_tokens", "reasoning_levels", "controls"}`; and, when `controls`
+lists `reasoning_end`, `POST /v1/chat/completions/control` with
+`{"id", "action": "reasoning_end"}` to close a think block mid-stream. For
+llama.cpp, `GET /props` and `timings` are read instead.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CONSILIUM_LOCAL_ENGINE` | `llama-server` | Command that serves one model file, with `{model}`, `{port}`, `{context}` |
+| `CONSILIUM_LOCAL_FORMATS` | `gguf` | Model file types the engine loads |
+| `CONSILIUM_MODEL_DIRS` | see above | Folders to search for model files, separated like `PATH` |
+| `CONSILIUM_LOCAL_MODEL` | first found | `file:/path/model.gguf` or `http://host:port#model` |
+| `CONSILIUM_LOCAL_ENDPOINTS` | none | Comma-separated base URLs of engines you run |
+| `CONSILIUM_LOCAL_CONTEXT` | per model | Context length for an engine Consilium starts |
+| `CONSILIUM_LOCAL_MEMORY_MAX` | 80% of memory | Memory cap for that engine's scope |
+| `CONSILIUM_LOCAL_NO_SCOPE` | unset | Start the engine directly, not in a systemd scope |
+| `CONSILIUM_LOCAL_KEEP_SERVER` | unset | Keep the model loaded after Consilium exits |
+| `CONSILIUM_LLAMA_SERVER`, `CONSILIUM_LLAMA_ARGS` | `llama-server` on `PATH` | The llama.cpp binary and extra flags |
+| `CONSILIUM_LOCAL_WORKSPACE` | home folder | The folder the local agent's tools may change |
+| `CONSILIUM_LOCAL_NETWORK` | unset | `1` lets the agent's sandboxed commands use the network |
+| `CONSILIUM_LOCAL_UNSANDBOXED` | unset | `1` runs shell commands without a sandbox where none is available |
+
+### What the local agent may do
+
+With **Tools** on, a local model gets six tools: `bash`, `read_file`,
+`write_file`, `edit_file`, `search` and `list_dir`. A local model acts on
+whatever the engine returns, and files or command output it reads can carry
+instructions of their own, so its tools are boxed in the way the cloud agent
+routes are (Codex's workspace-write sandbox, Claude Code's permission mode):
+
+- Shell commands run under [bubblewrap](https://github.com/containers/bubblewrap)
+  with the file system read-only except the workspace (your home folder, or
+  `CONSILIUM_LOCAL_WORKSPACE`), no network, no session bus or other sockets,
+  a fresh `/tmp`, and an environment without credentials. Where bubblewrap is
+  not available (macOS, Windows, some containers), shell commands are refused
+  unless you set `CONSILIUM_LOCAL_UNSANDBOXED=1`.
+- Hidden files and folders at the top of your home folder (shell start-up
+  files, `~/.config`, `~/.local/bin`) and `~/bin` stay read-only, so nothing
+  can be planted that runs later outside the sandbox. The file tools also
+  never write `.git` internals or `.env` files, and resolve symbolic links
+  before checking.
+- SSH and GnuPG keys, cloud CLI and provider sign-ins (`~/.aws`, `~/.config/gh`,
+  `~/.claude`, `~/.codex` and others) and Consilium's own settings, which hold
+  your API keys, are hidden from both the shell and the file tools.
+- As a second guard, commands that plainly delete files, ask for
+  administrator rights, push or discard git work, write to disks or stop the
+  system are refused. That check reads the command's text, so it catches
+  mistakes; the sandbox is what bounds a command.
+- An engine on a local port is used only when your own account runs it
+  (checked on Linux from the socket's owner), so another user of the same
+  computer cannot answer in its place and drive the tools. Engines listed in
+  `CONSILIUM_LOCAL_ENDPOINTS` are trusted as listed; anything else, such as a
+  saved chat pointing elsewhere, is refused.
 
 ## Contributing and support
 
