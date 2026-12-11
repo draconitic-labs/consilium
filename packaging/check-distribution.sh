@@ -60,14 +60,15 @@ jq -e --arg homepage "$homepage" --arg publisher "$publisher" '
   fail "Windows bundle metadata or notice resource mapping is incomplete"
 
 version="$(jq -r '.version' desktop/src-tauri/tauri.conf.json)"
-for manifest in core/Cargo.toml tui/Cargo.toml desktop/src-tauri/Cargo.toml; do
+for manifest in core/Cargo.toml tui/Cargo.toml desktop/src-tauri/Cargo.toml \
+  desktop/backend/Cargo.toml desktop/field/Cargo.toml desktop/app/Cargo.toml; do
   package_version="$(awk -F '"' '/^version = "/ { print $2; exit }' "$manifest")"
   [[ "$package_version" == "$version" ]] || fail "$manifest is $package_version, expected $version"
 done
 cargo metadata --locked --no-deps --format-version 1 |
   jq -e --arg homepage "$homepage" --arg repository "$repository" --arg author "$linux_publisher" '
     . as $metadata |
-    ($metadata.packages | length == 3) and
+    ($metadata.packages | length == 6) and
     all($metadata.packages[];
       .authors == [$author] and
       .homepage == $homepage and
