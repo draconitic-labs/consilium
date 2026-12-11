@@ -40,6 +40,7 @@ struct Connection {
 impl Connection {
     fn open() -> Result<Self, String> {
         let path = control_socket();
+        crate::agents::own_socket(&path)?;
         let mut stream = UnixStream::connect(&path).map_err(|error| {
             format!(
                 "Codex's app-server daemon is not reachable ({}): {error}",
