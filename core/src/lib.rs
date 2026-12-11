@@ -19,7 +19,7 @@ use color_eyre::eyre::{Result, WrapErr};
 use gemini::GeminiBackend;
 use google_api::GoogleApiClient;
 
-pub const GROK_DEFAULT_MODEL: &str = "grok-4.5";
+pub const GROK_DEFAULT_MODEL: &str = "grok-4.7";
 
 /// Installed desktop/TUI configuration file location for the current user.
 /// The path is exposed for onboarding UI; Consilium still only reads it and

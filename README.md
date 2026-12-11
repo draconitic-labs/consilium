@@ -181,9 +181,9 @@ decision; if none exists, startup falls back to the conservative manual rule.
 | `OPENAI_COMPAT_NAME` | No | Friendly label shown for the endpoint |
 
 The model catalog includes endpoint-agnostic suggestions from the Llama, Qwen,
-Mistral, DeepSeek, Gemma, Phi, GLM, and Kimi families. Model weights have their
-own licenses; Apache-2.0 licensing of Consilium does not relicense a model.
-Your server remains the source of truth for exact IDs and capabilities.
+Mistral, DeepSeek, Gemma, gpt-oss, Phi, GLM, and Kimi families. Model weights
+have their own licenses; Apache-2.0 licensing of Consilium does not relicense a
+model. Your server remains the source of truth for exact IDs and capabilities.
 
 ### Subscription CLI routes
 
