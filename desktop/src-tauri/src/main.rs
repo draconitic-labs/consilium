@@ -380,11 +380,11 @@ fn main() {
         });
 }
 
-#[cfg(test)]
+// The app's other tests live with its logic in desktop/backend.
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn nvidia_driver_turns_off_the_dmabuf_renderer_unless_the_user_chose() {
         let none_set = |_: &str| false;
