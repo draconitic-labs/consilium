@@ -742,7 +742,7 @@ mod tests {
 
         let api = ApiClient::new(
             "test-key".to_string(),
-            "grok-4.5".to_string(),
+            "grok-4.7".to_string(),
             5,
             format!("http://{addr}"),
         )
