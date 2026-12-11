@@ -29,7 +29,7 @@ const MAX_ATTACHMENT_SIZE_BYTES: u64 = 32 * 1024 * 1024;
 /// also carry Grok's reasoning ("thinking") for display on reload without
 /// ever sending that field to the model. `thinking` is optional and omitted
 /// when absent, so older session files keep loading.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StoredMessage {
     pub role: String,
     pub content: String,
@@ -51,7 +51,7 @@ pub struct StoredAttachment {
     pub size_bytes: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StoredSession {
     pub id: String,
     pub title: String,
@@ -63,7 +63,7 @@ pub struct StoredSession {
     pub messages: Vec<StoredMessage>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StoredRuntime {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
@@ -76,7 +76,7 @@ pub struct StoredRuntime {
     pub routing_profile: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionMeta {
     pub id: String,
     pub title: String,
@@ -516,16 +516,17 @@ impl SessionStore {
     }
 }
 
-/// The guard state uses the store's bounded read and synced atomic write.
-impl crate::particles::StateFile for SessionStore {
-    fn read_state(&self) -> Option<String> {
+/// The web UI's particle-field startup guard keeps its state beside the
+/// sessions, with the store's bounded read and synced atomic write.
+impl SessionStore {
+    pub fn read_particle_state(&self) -> Option<String> {
         Self::read_limited(&self.particle_state_path())
             .ok()
             .flatten()
             .and_then(|raw| String::from_utf8(raw).ok())
     }
 
-    fn write_state(&self, contents: &str) -> Result<(), String> {
+    pub fn write_particle_state(&self, contents: &str) -> Result<(), String> {
         Self::atomic_write(&self.particle_state_path(), contents.as_bytes())
     }
 }
