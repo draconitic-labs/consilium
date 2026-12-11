@@ -35,6 +35,9 @@ const LOOP_REPEATS: usize = 5;
 const IDENTICAL_CALL_LIMIT: usize = 3;
 const KEEP_RECENT_RESULTS: usize = 6;
 const RESULT_PREVIEW: usize = 700;
+/// The engine's stream is bounded like any other input.
+const MAX_STREAM_LINE: usize = 8 << 20;
+const MAX_TURN_BYTES: usize = 16 << 20;
 
 pub struct Ui {
     pub tx: StreamEventSender,
@@ -181,6 +184,9 @@ impl Session<'_> {
 
     /// Streams one model turn, showing reasoning and text as they arrive.
     async fn stream_turn(&self, body: &Value, ui: &Ui) -> Result<Turn, String> {
+        // Checked before every request, not once per message: if the engine
+        // stopped mid-task, another account could take its port.
+        super::server::check_endpoint(self.base_url)?;
         let response = self
             .client
             .post(format!("{}/v1/chat/completions", self.base_url))
@@ -220,6 +226,17 @@ impl Session<'_> {
             let Some(chunk) = chunk else { break };
             let chunk = chunk.map_err(|e| format!("The local stream broke: {e}"))?;
             buffer.push_str(&String::from_utf8_lossy(&chunk));
+            if buffer.len() > MAX_STREAM_LINE {
+                return Err("The local server sent an event larger than 8 MB.".to_string());
+            }
+            let arguments: usize = calls
+                .values()
+                .map(|c| c.name.len() + c.arguments.len())
+                .sum();
+            if turn.content.len() + turn.reasoning.len() + arguments > MAX_TURN_BYTES {
+                turn.stopped = Some("its reply grew past 16 MB".into());
+                return Ok(turn);
+            }
             while let Some(newline) = buffer.find('\n') {
                 let line = buffer[..newline].trim().to_string();
                 buffer.drain(..=newline);
