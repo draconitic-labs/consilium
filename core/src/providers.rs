@@ -58,6 +58,7 @@ fn mode_capabilities(provider_id: &str, active: bool) -> (bool, bool) {
     match provider_id {
         "grok" | "claude" => (true, true),
         "codex" | "gemini" => (false, true),
+        "local" => (true, true),
         _ => (true, false),
     }
 }
@@ -184,6 +185,24 @@ fn provider_specs() -> Vec<ProviderSpec> {
             local: false,
             scores: [3, 4, 4, 4, 4],
             context_window: 1_000_000,
+        },
+        ProviderSpec {
+            id: "local",
+            name: "Local models",
+            vendor: "This computer",
+            adapter_state: "harness",
+            auth: "None",
+            cli_provider: None,
+            login_command: "Install llama.cpp's llama-server (or set CONSILIUM_LOCAL_ENGINE to your engine's command) and keep GGUF model files in ~/models or CONSILIUM_MODEL_DIRS, or list a running engine in CONSILIUM_LOCAL_ENDPOINTS",
+            status_command: None,
+            model_family: "Model files on disk and models your engine serves",
+            docs_url: "",
+            note: "Local mode: Consilium's own harness, tuned per model (Qwen 4, Qwen 3.8, Inkling 2 Mini, Gemma and others). Starts your engine, or llama.cpp's llama-server, for model files on disk and finds one already running. The agent's tools run in a sandbox.",
+            active: true,
+            required_env: &[],
+            local: true,
+            scores: [5, 5, 4, 3, 4],
+            context_window: 0,
         },
         ProviderSpec {
             id: "openai-compatible",
@@ -360,9 +379,11 @@ where
             let installed = spec.cli_provider.map(&mut cli_installed).unwrap_or(false);
             let configured = env_configured(spec.required_env);
             let privacy_allowed = spec.id != "gemini" || crate::gemini::visible_prompts_allowed();
+            let configured = configured || (spec.id == "local" && crate::local::route_available());
             let available = spec.active && (installed || configured) && privacy_allowed;
-            let local = spec.local
-                && std::env::var("OPENAI_COMPAT_BASE_URL")
+            let local = spec.id == "local"
+                || spec.local
+                    && std::env::var("OPENAI_COMPAT_BASE_URL")
                     .ok()
                     .is_some_and(|endpoint| endpoint_is_local(&endpoint));
             let [mut privacy_score, mut cost_score, mut latency_score, reasoning_score, tool_score] =

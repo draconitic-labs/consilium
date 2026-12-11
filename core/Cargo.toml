@@ -17,6 +17,7 @@ color-eyre = { workspace = true }
 reqwest = { version = "0.13", default-features = false, features = ["stream", "json", "rustls"] }
 dotenvy = "0.15"
 futures = "0.3"
+shlex = "2"
 url = "2"
 
 [target.'cfg(unix)'.dependencies]
