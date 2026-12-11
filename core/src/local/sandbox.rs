@@ -732,10 +732,12 @@ mod tests {
             root.join("work/project/.env"),
             root.join("Documents/notes.txt"),
             root.join(".mozilla/cookies.sqlite"),
-            PathBuf::from("/proc/self/environ"),
-            PathBuf::from("/run/user/1000/bus"),
         ] {
             assert!(p.readable(&refused).is_err(), "{}", refused.display());
+        }
+        #[cfg(unix)]
+        for refused in ["/proc/self/environ", "/run/user/1000/bus"] {
+            assert!(p.readable(Path::new(refused)).is_err(), "{refused}");
         }
         std::fs::remove_dir_all(&root).ok();
     }
@@ -792,6 +794,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn sandbox_hides_home_and_cuts_the_network() {
         let root = std::env::temp_dir().join(format!("consilium-bwrap-{}", std::process::id()));

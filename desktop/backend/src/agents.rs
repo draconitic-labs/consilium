@@ -101,6 +101,7 @@ struct AgentRecord {
     transcript: Option<PathBuf>,
     format: TranscriptFormat,
     konsole: Option<KonsoleRef>,
+    #[cfg_attr(not(unix), allow(dead_code))]
     socket: Option<PathBuf>,
 }
 
@@ -1592,6 +1593,7 @@ fn codex_events(value: &Value, events: &mut Vec<FeedEvent>) {
 
 /// The peer token Claude Code publishes for a live session's inbox, from
 /// `~/.claude/sessions/<pid>.<hash>.key`, checked against the process start.
+#[cfg(unix)]
 fn peer_token(pid: u32) -> Option<String> {
     let dir = claude_dir().join("sessions");
     let expected_start = proc_start_token(pid)?;
@@ -1613,6 +1615,7 @@ fn peer_token(pid: u32) -> Option<String> {
     None
 }
 
+#[cfg(unix)]
 fn random_uuid() -> String {
     let mut bytes = [0u8; 16];
     if File::open("/dev/urandom")
