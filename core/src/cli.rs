@@ -18,7 +18,7 @@ use crate::child_io::{
 };
 
 /// A base64-encoded image sent alongside a prompt.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImageAttachment {
     pub data: String,
     pub mime: String,
