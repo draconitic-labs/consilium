@@ -22,7 +22,7 @@ reviewed hashes in packaging/bundled-assets.json.
 This generated file records upstream terms and notices; it does not replace
 the upstream license terms or make a legal conclusion about them.
 
-Cargo.lock SHA-256: 3dc44725a789318d9cef53720140aff643e0c813276ff5f4f4f3074232f25926
+Cargo.lock SHA-256: 1cd010cffd3b7731465ceab865211b8b7af2ed0888c39b352ab7f554af2ebad5
 Complete locked third-party inventory: 554 packages
 Native release-target dependency set: 336 packages
 Included release-target materials: 606 files
@@ -2865,13 +2865,13 @@ Upstream repository: https://github.com/dtolnay/semver
 Source package: https://crates.io/crates/semver/1.0.28
 Source archive: https://crates.io/api/v1/crates/semver/1.0.28/download
 
-Package: serde 1.0.229
+Package: serde 1.0.230
 Declared license: MIT OR Apache-2.0
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Cargo package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
 Upstream repository: https://github.com/serde-rs/serde
-Source package: https://crates.io/crates/serde/1.0.229
-Source archive: https://crates.io/api/v1/crates/serde/1.0.229/download
+Source package: https://crates.io/crates/serde/1.0.230
+Source archive: https://crates.io/api/v1/crates/serde/1.0.230/download
 
 Package: serde-untagged 0.1.9
 Declared license: MIT OR Apache-2.0
@@ -2881,21 +2881,21 @@ Upstream repository: https://github.com/dtolnay/serde-untagged
 Source package: https://crates.io/crates/serde-untagged/0.1.9
 Source archive: https://crates.io/api/v1/crates/serde-untagged/0.1.9/download
 
-Package: serde_core 1.0.229
+Package: serde_core 1.0.230
 Declared license: MIT OR Apache-2.0
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Cargo package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
 Upstream repository: https://github.com/serde-rs/serde
-Source package: https://crates.io/crates/serde_core/1.0.229
-Source archive: https://crates.io/api/v1/crates/serde_core/1.0.229/download
+Source package: https://crates.io/crates/serde_core/1.0.230
+Source archive: https://crates.io/api/v1/crates/serde_core/1.0.230/download
 
-Package: serde_derive 1.0.229
+Package: serde_derive 1.0.230
 Declared license: MIT OR Apache-2.0
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Cargo package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
 Upstream repository: https://github.com/serde-rs/serde
-Source package: https://crates.io/crates/serde_derive/1.0.229
-Source archive: https://crates.io/api/v1/crates/serde_derive/1.0.229/download
+Source package: https://crates.io/crates/serde_derive/1.0.230
+Source archive: https://crates.io/api/v1/crates/serde_derive/1.0.230/download
 
 Package: serde_derive_internals 0.29.1
 Declared license: MIT OR Apache-2.0
@@ -44091,13 +44091,13 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ----- END UPSTREAM MATERIAL -----
 
-Package: serde 1.0.229
+Package: serde 1.0.230
 Declared license: MIT OR Apache-2.0
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Cargo package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
 Upstream repository: https://github.com/serde-rs/serde
-Source package: https://crates.io/crates/serde/1.0.229
-Source archive: https://crates.io/api/v1/crates/serde/1.0.229/download
+Source package: https://crates.io/crates/serde/1.0.230
+Source archive: https://crates.io/api/v1/crates/serde/1.0.230/download
 
 Material: LICENSE-APACHE
 Material origin: locked Cargo source archive path: LICENSE-APACHE
@@ -44310,13 +44310,13 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ----- END UPSTREAM MATERIAL -----
 
-Package: serde_core 1.0.229
+Package: serde_core 1.0.230
 Declared license: MIT OR Apache-2.0
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Cargo package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
 Upstream repository: https://github.com/serde-rs/serde
-Source package: https://crates.io/crates/serde_core/1.0.229
-Source archive: https://crates.io/api/v1/crates/serde_core/1.0.229/download
+Source package: https://crates.io/crates/serde_core/1.0.230
+Source archive: https://crates.io/api/v1/crates/serde_core/1.0.230/download
 
 Material: LICENSE-APACHE
 Material origin: locked Cargo source archive path: LICENSE-APACHE
@@ -44529,13 +44529,13 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ----- END UPSTREAM MATERIAL -----
 
-Package: serde_derive 1.0.229
+Package: serde_derive 1.0.230
 Declared license: MIT OR Apache-2.0
 Cargo source: registry+https://github.com/rust-lang/crates.io-index
 Cargo package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
 Upstream repository: https://github.com/serde-rs/serde
-Source package: https://crates.io/crates/serde_derive/1.0.229
-Source archive: https://crates.io/api/v1/crates/serde_derive/1.0.229/download
+Source package: https://crates.io/crates/serde_derive/1.0.230
+Source archive: https://crates.io/api/v1/crates/serde_derive/1.0.230/download
 
 Material: LICENSE-APACHE
 Material origin: locked Cargo source archive path: LICENSE-APACHE
