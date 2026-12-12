@@ -4,172 +4,75 @@
   <img src="desktop/icons/consilium.svg" width="160" alt="Consilium icon: a particle iris">
 </p>
 
-Consilium is a free and open-source multi-provider AI harness. Its desktop app
-routes among local models, provider CLIs, and direct APIs; a focused terminal
-interface supports Grok CLI and the optional xAI API through the shared Rust
-streaming backend. Consilium is published by
-[Draconitic Labs](https://draconitic.com/), with its project page at
-[ai.draconitic.com/consilium](https://ai.draconitic.com/consilium), and
-developed in public at
-[github.com/draconitic-labs/consilium](https://github.com/draconitic-labs/consilium).
-Earlier releases carried the Flintglade name. The application ID
-`com.flintglade.consilium` and the Windows `Flintglade\Consilium` data folders
-keep that name, so existing installs and the AppImageHub listing keep working.
+Run a model on your own machine or choose a provider for each conversation. Consilium Desktop connects to local servers, official provider CLIs and direct APIs. It shows which route it selected and why. The terminal app supports Grok CLI and the optional xAI API.
 
-Every Consilium feature is available in this repository under the
-[Apache License 2.0](LICENSE). There are no paid Consilium tiers, feature
-gates, license checks, advertisements, or first-party telemetry. Consilium
-does not require a proprietary Consilium service: it is fully usable with a
-local OpenAI-compatible server such as Ollama, LM Studio, llama.cpp, or vLLM.
-
-Some optional connectors call third-party services. Their vendors may require
-a subscription, account, API key, or usage payment. Those charges are between
-you and that provider; they do not unlock anything in Consilium. You can use
-the complete application without them by running a compatible model locally.
+[Project page](https://ai.draconitic.com/consilium) · [Source](https://github.com/draconitic-labs/consilium) · [Downloads](#downloads) · [Local setup](#start-with-a-local-model)
 
 <p align="center">
   <img src="docs/consilium-0.2.0.webp" width="960" alt="Consilium 0.2.0 desktop: a conversation with a local model, the session list and connectors on the left, and the particle field in the margins">
 </p>
 
-## What it includes
-
-- **Consilium Desktop** (`grok-chat-desktop`) — a true-black Tauri interface
-  with streaming Markdown, searchable session history, provider/model/reasoning
-  controls, a visible routing explanation, agent mode, file and image
-  attachments, and recoverable local persistence. A WebGL particle field sits
-  behind the conversation: it forms an iris on an empty chat, follows each
-  request (thinking, writing, errors) and takes the colour of the selected
-  provider family. Reading text always sits on opaque black.
-- **Consilium Terminal** (`grok-chat`) — a focused ratatui interface for Grok
-  CLI or the explicitly configured xAI API route, useful over SSH and in
-  terminal-first workflows.
-- **Shared Rust core** (`grok-chat-core`) — provider adapters, normalized
-  streaming events, cancellation, model state, deterministic routing, and
-  configuration used by the frontends; the desktop exposes the full provider
-  and routing catalog.
+[Draconitic Labs](https://draconitic.com/) publishes Consilium under the [Apache License 2.0](LICENSE). All features are free. A local setup needs no cloud account, subscription or Consilium service. Optional providers may charge for access or usage.
 
 ## Downloads
 
-Download Consilium 0.2.0 from its
-[GitHub release](https://github.com/draconitic-labs/consilium/releases/tag/v0.2.0):
+Get [Consilium 0.2.0](https://github.com/draconitic-labs/consilium/releases/tag/v0.2.0) and compare your download with `SHA256SUMS`. **Windows binaries and installers are unsigned.** Windows may show an unknown-publisher or SmartScreen warning.
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| Windows x86_64 | `Consilium_0.2.0_x64-setup.exe` | NSIS installer for the current user; downloads WebView2 if it is missing |
-| Windows x86_64 | `Consilium_0.2.0_x64_en-US.msi` | MSI installer for all users; downloads WebView2 if it is missing |
-| Windows x86_64 | `Consilium_0.2.0_windows_x86_64_portable.zip` | `Consilium.exe` without an installer; needs WebView2 already installed |
+| Windows x86_64 | `Consilium_0.2.0_x64-setup.exe` | NSIS installer for the current user. Downloads WebView2 if it is missing |
+| Windows x86_64 | `Consilium_0.2.0_x64_en-US.msi` | MSI installer for all users. Downloads WebView2 if it is missing |
+| Windows x86_64 | `Consilium_0.2.0_windows_x86_64_portable.zip` | `Consilium.exe` without an installer. Needs WebView2 already installed |
 | Linux x86_64 | `consilium-0.2.0-x86_64.AppImage` | Also listed on [AppImageHub](https://appimage.github.io/Consilium/) |
 | Linux x86_64 | `Consilium_0.2.0_amd64.deb` | Debian package |
 | Linux x86_64 | `Consilium-0.2.0-1.x86_64.rpm` | RPM package |
-| Linux from source | Local Flatpak recipe | Supports local compatible endpoints and direct APIs; host provider CLIs are outside its sandbox |
+| Linux from source | Local Flatpak recipe | Supports local compatible endpoints and direct APIs. Host provider CLIs are outside its sandbox |
 
-Every package carries the locked Rust dependency notices and the Apache-2.0
-license; the Windows installers show the license during setup. The Linux
-packages are built on Ubuntu 22.04. Compare each download
-with the release's `SHA256SUMS` file. The Windows installers and executables
-are not code-signed, so Windows may show an unknown-publisher or SmartScreen
-warning.
+Linux packages build on Ubuntu 22.04. Windows installers display the licence during setup. Each package includes the licence and third-party notices.
 
-The AppImageHub catalog submission was [accepted](https://github.com/AppImage/appimage.github.io/pull/3790) on September 26, 2026; release files remain hosted on GitHub. A Snap needs its own tested
-recipe and Store review, with the supported provider routes determined by its
-confinement model. The local Flatpak recipe is not a Flathub listing. See the
-[distribution plan](docs/DISTRIBUTION.md) for the current status and exact
-release gates.
+Earlier releases used the Flintglade name. The application ID `com.flintglade.consilium` and Windows `Flintglade\Consilium` folders keep existing installations and catalogue entries working.
 
-[`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt) records the package,
-version, declared license expression, Cargo source, and any authors or
-repository supplied in locked metadata for every third-party crate in the
-graph. For crates used by the Linux and Windows desktop release binaries, it
-also carries exact license,
-copyright, attribution, and notice materials. A checksum-pinned fallback set
-covers the twelve release crates whose archives omitted those files, and a
-reviewed supplement set supplies concrete upstream attribution for nineteen
-generic MIT materials. `packaging/generate-third-party-notices.sh --check`
-fails on stale metadata, changed material, incomplete reviewed coverage, or an
-unresolved package. Its last section covers the assets bundled into the
-desktop interface: the Inter, Space Grotesk, Geist Mono and JetBrains Mono
-fonts (SIL Open Font License 1.1) and the MIT-licensed noise functions used by
-the particle field, each checked against the hashes in
-`packaging/bundled-assets.json`.
+## Start with a local model
 
-The desktop currently supports these active routes:
+1. Start an OpenAI-compatible chat-completions server and load a model. Copy the exact model ID it reports.
+2. Set the base URL and model in your [per-user configuration](#provider-configuration). For Ollama with `qwen3:8b` installed, the file needs these two lines.
 
-| Route | Authentication | Notes |
-| --- | --- | --- |
-| Local / OpenAI-compatible | Optional bearer token | Ollama, LM Studio, llama.cpp, vLLM, or another compatible local/self-hosted endpoint |
-| Grok Build CLI | `grok login` | Subscription OAuth stays in the official CLI cache |
-| Claude Code CLI | `claude auth login` | Claude subscription credentials stay in the official CLI cache |
-| Codex CLI | `codex login --device-auth` | ChatGPT sign-in stays in the official CLI cache |
-| Gemini via Antigravity CLI | Google sign-in through `agy` | Credentials remain in Google's keyring |
-| xAI API | API key | Optional metered direct route |
-| OpenAI API | API key | Optional metered direct route |
-| Anthropic API | API key | Optional metered Messages API route |
-| Gemini Developer API | API key | Optional metered direct route |
-| Mistral API | API key | Optional metered compatible route |
-| DeepSeek API | API key | Optional metered compatible route |
+   ```dotenv
+   OPENAI_COMPAT_BASE_URL=http://127.0.0.1:11434/v1
+   OPENAI_COMPAT_MODEL=qwen3:8b
+   ```
 
-The connector catalog can also show planned adapters without presenting them
-as usable. Availability is computed from installed CLI binaries and required
-configuration; Consilium does not claim that a model is installed merely
-because it appears in the open-weight suggestion catalog.
+3. Launch Consilium Desktop. In the provider control, choose the compatible endpoint and check the model name before sending a message. If you are building from source, [install the build dependencies](#build-test-and-run) first, then run `make run-desktop`.
 
-## Quick start: fully local
+| Server | Example base URL |
+| --- | --- |
+| Ollama | `http://127.0.0.1:11434/v1` |
+| LM Studio | `http://127.0.0.1:1234/v1` |
+| llama.cpp | `http://127.0.0.1:8080/v1` |
+| vLLM | `http://127.0.0.1:8000/v1` |
 
-Install a server that exposes an OpenAI-compatible chat-completions endpoint,
-download a model using that server, and copy the example configuration:
-
-```bash
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/consilium"
-cp .env.example "${XDG_CONFIG_HOME:-$HOME/.config}/consilium/.env"
-```
-
-For Ollama, a minimal `.env` configuration is:
-
-```dotenv
-OPENAI_COMPAT_BASE_URL=http://127.0.0.1:11434/v1
-OPENAI_COMPAT_MODEL=qwen3:8b
-```
-
-Use the exact model ID reported by your server. Other common local base URLs
-are `http://127.0.0.1:1234/v1` for LM Studio,
-`http://127.0.0.1:8080/v1` for llama.cpp, and
-`http://127.0.0.1:8000/v1` for vLLM. These are examples, not network probes;
-Consilium connects only when you select or route to the configured provider.
-
-Then build and start the desktop app:
-
-```bash
-make run-desktop
-```
-
-No cloud account or Consilium account is needed.
+Consilium connects when a request uses the configured route. It does not probe this list. The model catalogue suggests Llama, Qwen, Mistral, DeepSeek, Gemma, Phi, GLM and Kimi families. Check your server for installed IDs and capabilities. Model weights have their own licences.
 
 ## Provider configuration
 
-Consilium reads an optional `.env` without requiring a shell profile. Existing
-process variables take precedence. It reads the installed-app location for the
-current user, or the exact file selected with `CONSILIUM_ENV_FILE`:
+Process variables take precedence over the optional `.env` file. To use a different file, set `CONSILIUM_ENV_FILE` to its absolute path.
 
 | Platform | Per-user `.env` location |
 | --- | --- |
 | Linux | `${XDG_CONFIG_HOME:-$HOME/.config}/consilium/.env` |
 | Windows | `%APPDATA%\Flintglade\Consilium\.env` (falling back to `%LOCALAPPDATA%`) |
 
-To use a trusted source-tree configuration, set `CONSILIUM_ENV_FILE` to its
-absolute path. Launch-directory and ancestor `.env` files are never discovered
-automatically: they can change executable paths and credential recipients.
-Consilium only reads these files: it never
-creates, modifies, or copies them, and it never saves provider keys into its
-session data. `.env` is gitignored. Never commit credentials; `.env.example`
-contains names and non-secret examples only.
+For a first Linux setup from a checkout, copy [the example](.env.example) only if the file doesn't already exist. Keep your configuration private.
 
-At a normal Chat-mode startup, `CONSILIUM_DEFAULT_PROVIDER=<provider-id>` is
-honored only when that route is active, available, and Chat-capable. Without a
-usable override, Consilium prefers a configured local endpoint, then another
-configured direct Chat route, then an installed Chat-capable CLI. It never
-auto-selects Agent-only Codex or Gemini while the Agent toggle is off. An
-automatic `CONSILIUM_ROUTING_PROFILE` still uses that profile's eligible Chat
-decision; if none exists, startup falls back to the conservative manual rule.
+```bash
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/consilium"
+mkdir -p "$config_dir"
+if [ ! -e "$config_dir/.env" ] && [ ! -L "$config_dir/.env" ]; then
+  install -m 600 .env.example "$config_dir/.env"
+fi
+```
+
+Only use trusted configuration. These settings can change which executable runs and where credentials go. Consilium never searches the launch directory or its parents for `.env` files. It reads your chosen file without creating or changing it. Keep credentials out of Git and use `chmod 600` on an existing Linux file.
 
 ### Local and compatible endpoints
 
@@ -180,66 +83,34 @@ decision; if none exists, startup falls back to the conservative manual rule.
 | `OPENAI_COMPAT_API_KEY` | No | Bearer token when the endpoint requires one |
 | `OPENAI_COMPAT_NAME` | No | Friendly label shown for the endpoint |
 
-The model catalog includes endpoint-agnostic suggestions from the Llama, Qwen,
-Mistral, DeepSeek, Gemma, Phi, GLM, and Kimi families. Model weights have their
-own licenses; Apache-2.0 licensing of Consilium does not relicense a model.
-Your server remains the source of truth for exact IDs and capabilities.
-
 ### Subscription CLI routes
 
-Install the desired official CLI, use its always-visible **Sign in** action in
-the desktop connector list, then select it in the provider control. Binary
-discovery is labeled **Installed**, not **Ready**, because Consilium cannot
-reliably infer every provider's interactive account state without launching
-that provider:
+Install the official CLI for the provider you want. Select **Sign in** in the connector list or run the matching command below. **Installed** means Consilium found the executable. Account status can require an interactive check.
 
-```bash
-grok login
-claude auth login
-codex login --device-auth
-agy
-```
+| Route | Sign-in command | Binary override | Model override |
+| --- | --- | --- | --- |
+| Grok Build CLI | `grok login` | `GROK_CLI_BIN` | `GROK_MODEL` |
+| Claude Code | `claude auth login` | `CLAUDE_CLI_BIN` | `CLAUDE_MODEL` |
+| Codex | `codex login --device-auth` | `CODEX_CLI_BIN` | `CODEX_MODEL` |
+| Gemini through Antigravity | `agy` | `ANTIGRAVITY_CLI_BIN` | `GEMINI_MODEL` |
 
-The Codex model list comes from the installed Codex CLI's own catalog
-(`codex debug models`), read once per app session, with each model's
-reasoning levels. "Codex CLI default" stays first and is the only entry if the
-catalog cannot be read.
+Use full paths for binary overrides. Shell expressions stay literal. On Windows, Consilium looks for `.exe`, `.cmd` and `.bat` launchers on `PATH` and in common per-user installation folders.
 
-Optional binary overrides are `GROK_CLI_BIN`, `CLAUDE_CLI_BIN`,
-`CODEX_CLI_BIN`, and `ANTIGRAVITY_CLI_BIN`. Optional model overrides are
-`GROK_MODEL`, `CLAUDE_MODEL`, `CODEX_MODEL`, and `GEMINI_MODEL`. Use a full
-binary path for overrides; Consilium does not expand shell expressions in
-these values. On Windows, `.exe`, `.cmd`, and `.bat` provider launchers are
-recognized both on `PATH` and in the common per-user CLI installation folders.
+The desktop reads `codex debug models` once per session for model names and reasoning levels. **Codex CLI default** stays first and is the only choice if the catalogue can't be read.
 
-Consilium treats each CLI as an authentication boundary. It starts the CLI as
-a child process and normalizes its output; it does not read, copy, or persist
-the CLI's OAuth tokens. Chat and agent command construction is isolated by
-provider so instruction files and permission modes do not leak between
-adapters.
+Each CLI runs as a child process and handles its own sign-in. Consilium neither reads nor stores CLI OAuth tokens. Each adapter builds its own commands so instruction files and permission modes stay separate. Vendors control their own diagnostics and telemetry.
 
-The current compatibility smoke matrix was run on Linux with Grok CLI 0.2.99,
-Claude Code 2.1.197, Codex CLI 0.144.1, and Antigravity CLI 1.1.1. These vendor
-tools update independently and are not bundled or version-locked by
-Consilium; an incompatible or missing binary stays unavailable with an
-actionable install/login message. Antigravity 1.1.1 accepts its prompt only as a
-command-line argument, which local process inspectors may read while it runs.
-Use the Google AI API connector for confidential Gemini conversations; the
-Antigravity Agent route is disabled until you set `CONSILIUM_ALLOW_VISIBLE_PROMPTS=1` in trusted configuration to accept this limitation. It is unsuitable for confidential text on shared hosts.
-Optional vendor CLIs may implement their own
-diagnostics or telemetry under their own settings and terms. The fully local
-compatible route does not require any of those CLIs.
+The Linux compatibility check used Grok CLI 0.2.99, Claude Code 2.1.197, Codex CLI 0.144.1 and Antigravity CLI 1.1.1. These tools update separately. A missing or incompatible executable leaves its route unavailable. Planned connectors can appear in the catalogue before they are usable.
 
-Antigravity 1.1.1 accepts a non-interactive prompt only as the value of its
-`--print` flag. Consilium therefore checks that prompt before launch: up to
-96 KiB on Linux, 24 KiB for a native Windows executable, or 6 KiB for a Windows
-`.cmd`/`.bat` shim. The smaller shim limit stays below the Windows command
-interpreter ceiling. Use the Google AI API connector when a conversation needs
-more context than the installed Antigravity launcher can accept.
+#### Antigravity prompt visibility
+
+**Other local processes may see the prompt.** Antigravity 1.1.1 takes non-interactive input through the `--print` argument. Its Agent route stays disabled until you accept that exposure with `CONSILIUM_ALLOW_VISIBLE_PROMPTS=1` in trusted configuration. Avoid this route for confidential text on a shared host.
+
+Consilium checks prompt size before launch. The limits are 96 KiB on Linux, 24 KiB for a Windows executable and 6 KiB for a Windows `.cmd` or `.bat` launcher. The last limit accounts for the command interpreter. The Gemini Developer API avoids command-line exposure and these launcher limits.
 
 ### Direct API routes
 
-Direct routes are enabled only when all required values are non-empty:
+Direct APIs can incur usage charges. A route becomes available when all its required values are set and non-empty.
 
 | Route | Required variables | Optional endpoint override |
 | --- | --- | --- |
@@ -250,109 +121,68 @@ Direct routes are enabled only when all required values are non-empty:
 | Mistral | `MISTRAL_API_KEY`, `MISTRAL_MODEL` | `MISTRAL_API_URL` |
 | DeepSeek | `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL` | `DEEPSEEK_API_URL` |
 
-`CONSILIUM_API_TIMEOUT_SECS` controls direct-API connection/read timeout
-configuration and defaults to 120 seconds. `GROK_TIMEOUT_SECS` remains a
-backward-compatible fallback. Direct API use can incur provider charges.
+`CONSILIUM_API_TIMEOUT_SECS` sets the connection and read timeout (120 seconds by default). `GROK_TIMEOUT_SECS` still works as a fallback.
 
-Direct keys are read from the process environment (or the ignored local
-`.env`) into the selected in-process client. They are never written to the
-session store or emitted by Consilium logs. Protect `.env` with `chmod 600`,
-rotate keys at the provider, update the environment, and restart Consilium to
-invalidate a cached client. Error bodies are bounded before display.
+The selected client reads keys from the environment or your `.env` file. Consilium keeps them out of logs and session history and limits error bodies before display. After rotating a key with the provider, update the configuration and restart the app to replace the cached client.
 
-The terminal frontend retains `GROK_BACKEND=cli` (default) and the explicit
-`GROK_BACKEND=api` opt-in for xAI API use. It never silently changes a CLI
-session into metered API usage.
+The terminal uses `GROK_BACKEND=cli` by default. Set `GROK_BACKEND=api` to opt into the metered xAI route. Terminal CLI sessions never switch to it automatically.
 
 ## Explainable routing and fallback
 
-Manual provider selection is available alongside eight deterministic routing
-profiles: Balanced, Local first, Maximum privacy, Lowest cost, Lowest latency,
-Deep reasoning, Agent and tools, and Long context.
+For manual Chat startup, `CONSILIUM_DEFAULT_PROVIDER=<provider-id>` selects an active, available Chat route. If the override is unusable, Consilium tries a configured local endpoint, then a direct Chat API, then an installed Chat CLI. Agent-only routes such as Codex and Gemini stay out of Chat.
 
-Routing uses provider metadata exposed in the UI: ordinal privacy, cost,
-latency, reasoning, and tool scores; documented context-window buckets; and a
-profile-specific local bonus. Unavailable or unconfigured routes are excluded.
-Agent mode additionally excludes adapters without a real tool runtime. The UI
-shows the scored candidate order and the reason for the selected route.
-Choosing **Agent and tools** enables Agent mode automatically; turning Agent
-off while that profile is active moves routing to Balanced so Chat mode never
-silently presents a tool-driven profile.
+You can choose a provider yourself or set `CONSILIUM_ROUTING_PROFILE`. The eight profiles are **Balanced**, **Local first**, **Maximum privacy**, **Lowest cost**, **Lowest latency**, **Deep reasoning**, **Agent and tools** and **Long context**. Automatic startup uses the profile's eligible Chat choice and falls back to the manual order above if necessary.
 
-Fallbacks use that same displayed order. A fallback is attempted only when a
-provider fails **before any answer text has been emitted**, and only for a Chat
-request. Once Chat output begins, Consilium reports that provider's error
-instead of silently appending a second model's answer to a partial response.
-Agent-mode runs never switch providers automatically after launch, whether or
-not the provider reported progress; retrying an Agent run is always an explicit
-user action.
+The routing panel lists eligible providers in order and explains the selection. Scores use privacy, cost, latency, reasoning, tool support, context-window ranges and a profile-specific preference for local models. **Agent and tools** enables Agent mode and requires a connector with a tool runtime. Turning Agent mode off returns that profile to Balanced.
 
-If a provider fails after output begins, Consilium preserves the partial text,
-marks the stored answer as interrupted, and shows the provider error plus
-retry guidance. It never records a truncated answer as silently complete.
+| If a request fails | What happens |
+| --- | --- |
+| Chat, before any answer text | Consilium can try the next eligible provider in the displayed order. |
+| Chat, after text appears | The partial answer stays in history, marked interrupted. The app shows the error and how to retry. |
+| Agent, at any point after launch | The run stays with its provider. You decide whether to retry. |
+
+## Desktop and terminal controls
+
+Both interfaces accept `/help`, `/clear`, `/new` and `/model <exact-id>`. Clearing hides the visible transcript while preserving context. Starting a new chat or switching models starts with empty context.
+
+| Action | Desktop | Terminal |
+| --- | --- | --- |
+| Send | Enter | Enter |
+| Insert a newline | Shift+Enter, Alt+Enter or Ctrl+J where supported | Alt+Enter or Ctrl+J |
+| Cancel | Stop | Ctrl+C during a response |
+| Find earlier text | Filter **Recent** by title | Page Up, Page Down or the mouse wheel |
+| Exit | Close the window | Ctrl+C while idle |
+
+Run `grok-chat --help` for startup options or `grok-chat --version` to check the version without configuring a provider.
+
+### Desktop details
+
+- The composer menu lists conversation commands. Provider, model, reasoning, routing and Agent controls stay fixed while a request is running. Chat leaves provider tools off.
+- You can paste, drop or select images. Support depends on the adapter. Text files go into the request that attached them. See [what gets saved](#local-sessions-and-recovery).
+- Colours identify the answering provider. Under **Setup & About**, turn off **Animated particle field** for a still background without WebGL. Software GL defaults to a still image. The animation respects reduced motion, idles at 15 fps and pauses in the background.
+- `CONSILIUM_PARTICLES=0` disables the field at startup. One startup freeze triggers a still image on the next launch. Two consecutive freezes disable the setting.
+- On Linux with NVIDIA, Consilium sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless you already set it or `WEBKIT_DMABUF_RENDERER_FORCE_SHM`.
 
 ## Local sessions and recovery
 
-Desktop transcripts and runtime selections are stored under:
+Desktop transcripts and runtime choices live in `sessions.json`. Set `GROK_CHAT_DATA_DIR` to a **directory** to relocate it. Otherwise the app uses these defaults.
 
-```text
-Linux:  ${GROK_CHAT_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/grok-chat}/sessions.json
-Windows: %GROK_CHAT_DATA_DIR% or %LOCALAPPDATA%\Flintglade\Consilium\sessions.json
-```
+| Platform | Default file |
+| --- | --- |
+| Linux | `${XDG_DATA_HOME:-$HOME/.local/share}/grok-chat/sessions.json` |
+| Windows | `%LOCALAPPDATA%\Flintglade\Consilium\sessions.json` |
 
-Windows falls back to `%APPDATA%` and then
-`%USERPROFILE%\AppData\Local\Flintglade\Consilium` when local app data is not
-defined.
+Windows falls back to `%APPDATA%`, then `%USERPROFILE%\AppData\Local` for the parent folder. If no user location is available, the store falls back to a `grok-chat` directory under the system temporary directory.
 
-Consilium does not store API keys in session history. New attachment records
-persist only display metadata (kind, name, media type, and size), never image
-bytes or transient text-file bodies. Text-file content is sent only in the
-live request that attached it; after reload, the attachment chip remains but
-the file must be attached again if a later turn needs its contents. Typed chat
-text is still stored, so protect the data directory as you would any private
-conversation archive.
+**Protect this folder as a private conversation archive.** Typed messages persist. New attachments retain only kind, name, media type and size. Reloading a chat restores the attachment chip. Reattach the file if another request needs the original contents.
 
-Session updates use a same-directory temporary file, file synchronization,
-atomic rename, and directory synchronization. Before replacing an existing
-valid primary file, Consilium preserves it as `sessions.json.bak`. If the
-primary JSON is corrupt, it is reported and not overwritten. The desktop
-recovery action can restore the last-known-good backup after showing the paths
-and availability status. `GROK_CHAT_DATA_DIR` can relocate the store for
-testing or a custom backup policy.
+A save writes and syncs a temporary file in the same directory, preserves the previous valid copy as `sessions.json.bak`, renames the new file atomically and syncs the directory. A corrupt primary file stays untouched. The desktop recovery action shows the paths and backup status before restoring the last good copy.
 
-The current file is a JSON array with additive optional runtime fields. Serde
-defaults keep sessions written by older Consilium builds readable; changes
-that cannot remain additive must ship with an explicit migration and fixtures.
-
-## Architecture
-
-```text
-desktop/ui (HTML, CSS, JavaScript)       tui (ratatui)
-                 |                           |
-                 +------ Tauri commands -----+
-                              |
-                    grok-chat-core::Backend
-                              |
-        +---------------------+----------------------+
-        |                     |                      |
- official CLI adapters   direct API adapters   compatible endpoint
-        |                     |                      |
-        +------ normalized StreamEvent channel -----+
-                              |
-                  transcript / thinking / errors
-```
-
-Provider-specific parsers and command builders stay in separate core modules.
-All adapters emit the same text, thought, session, completion, and error event
-types, which keeps streaming and cancellation behavior consistent. Desktop
-session storage lives in the Tauri shell and never forms a required remote
-service.
+The file is a JSON array. Optional runtime fields use Serde defaults so older sessions remain readable. Changes that can't be additive require a migration and fixtures.
 
 ## Build, test, and run
 
-The repository pins the Rust toolchain in `rust-toolchain.toml` and tracks
-`Cargo.lock`. On Debian/Ubuntu, install the Rust-independent desktop build
-dependencies:
+The repository pins Rust in [rust-toolchain.toml](rust-toolchain.toml) and dependencies in [Cargo.lock](Cargo.lock). Install Node.js for the frontend tests. Debian and Ubuntu also need these desktop packages.
 
 ```bash
 sudo apt-get update
@@ -361,23 +191,15 @@ sudo apt-get install -y \
   libayatana-appindicator3-dev librsvg2-dev patchelf
 ```
 
-CI compiles and tests the full workspace and dependency-free frontend modules
-on both Ubuntu 24.04 and GitHub's current Windows runner. The tag workflow
-builds Linux packages on Ubuntu 22.04 and Windows packages on the Windows
-runner, so each desktop bundle is produced on its target operating system.
-Windows contributors should install the current Rust, Microsoft C++ Build
-Tools, and WebView2 prerequisites from the
-[Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/#windows);
-the package workflow is the source of truth for the supported installer
-formats.
+On Windows, install Rust, Microsoft C++ Build Tools and WebView2 as described in the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/#windows).
 
-Build every workspace member from the locked dependency graph:
+Build all workspace members from the lockfile.
 
 ```bash
 cargo build --locked --release --workspace
 ```
 
-Or use the project shortcuts:
+The Linux binaries are `target/release/grok-chat` and `target/release/grok-chat-desktop`. Windows adds `.exe`. These Make targets run from the repository root.
 
 ```bash
 make build        # release build
@@ -387,68 +209,24 @@ make run-desktop  # desktop app
 make install      # local desktop launchers
 ```
 
-Release binaries are `target/release/grok-chat` and
-`target/release/grok-chat-desktop` on Linux, with `.exe` suffixes on Windows.
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete clean-build, package
-inspection, and release checklist.
+CI runs Rust and frontend tests on Ubuntu 24.04 and Windows. Release builds run on the target operating system. The [distribution plan](docs/DISTRIBUTION.md) covers package inspection, the local Flatpak recipe and the remaining Snap and Flathub requirements. [AppImageHub accepted the listing](https://github.com/AppImage/appimage.github.io/pull/3790) on September 26, 2026. GitHub hosts the files.
 
-## Terminal controls
+## Architecture
 
-- `grok-chat --help` lists startup options; `grok-chat --version` prints the
-  installed Consilium version without requiring provider configuration.
-- **Enter** sends; **Alt+Enter** or **Ctrl+J** inserts a newline.
-- `/help` lists conversation commands and keys. `/clear` clears the visible
-  transcript while preserving context; `/new` starts with empty context.
-- `/model <exact-id>` changes the model and starts a fresh conversation so
-  models never inherit one another's context.
-- **Ctrl+C** interrupts an active response and exits while idle. **Page Up**,
-  **Page Down**, and the mouse wheel scroll the transcript.
+The Tauri desktop app (`grok-chat-desktop`) and ratatui terminal (`grok-chat`) share `grok-chat-core`. Each provider module handles its own command construction and parsing. The adapters report text, thoughts, session updates, completion and errors through a common stream. This keeps cancellation and streaming consistent.
 
-## Desktop controls
-
-- **Enter** sends; **Shift+Enter**, **Alt+Enter**, or **Ctrl+J** inserts a
-  newline where supported.
-- **Stop** cancels the active provider request.
-- The provider, model, thinking, routing, and agent controls are fixed for the
-  lifetime of an in-flight request so its transcript records the runtime that
-  actually produced it.
-- Changing the model starts a fresh conversation in both desktop and terminal
-  interfaces; context is never silently carried from one model to another.
-- Agent mode uses only connectors with a native tool-enabled runtime. Chat
-  mode sends conversation text without enabling provider tools.
-- `/help`, `/clear`, `/new`, and `/model <exact-id>` are available from the
-  composer command menu.
-- The search box above **Recent** filters conversations by title. Each
-  conversation is marked with the colour of the provider that answered it.
-- **Setup & About** has an **Animated particle field** setting; when it is off,
-  a still image is shown and WebGL is not used. Without a GPU (software GL
-  such as llvmpipe) the field starts as a still image unless you turn the
-  setting on. While nothing is happening the field drops to 15 frames a
-  second, and it pauses while the window is in the background. The system
-  reduced-motion setting is always honored.
-- `CONSILIUM_PARTICLES=0` starts without the WebGL field; if the field ever
-  freezes while starting, the next launch shows the still image, and two
-  freezes in a row turn the setting off.
-- On Linux with the NVIDIA driver, Consilium sets
-  `WEBKIT_DISABLE_DMABUF_RENDERER=1` for WebKitGTK unless you have set it or
-  `WEBKIT_DMABUF_RENDERER_FORCE_SHM` yourself.
-- Images can be pasted, dropped, or selected. Text files are transiently
-  inlined into that request; provider image support depends on the selected
-  adapter. Durable history stores attachment metadata, not file contents.
+The Tauri shell manages desktop sessions locally.
 
 ## Contributing and support
 
-Public contributions are welcome. Please read
-[CONTRIBUTING.md](CONTRIBUTING.md), keep provider behavior covered by parser or
-fake-CLI tests, and do not add telemetry, proprietary service requirements, or
-paid Consilium feature gates.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for build and release checks. Cover provider changes with parser or fake-CLI tests. Keep the project free of first-party telemetry, advertisements, licence checks, mandatory hosted services and paid feature gates.
 
-If Consilium is useful to you, optional project support is available at
-[Patreon](https://www.patreon.com/c/zach457). Sponsorship does not provide a
-different build or unlock features.
+[Patreon](https://www.patreon.com/c/zach457) supports the project. Everyone receives the same build and features.
 
 ## License
 
-Consilium is licensed under the [Apache License 2.0](LICENSE). Third-party
-provider software, services, and model weights remain under their respective
-licenses and terms.
+Consilium uses the [Apache License 2.0](LICENSE). Third-party software, services and weights retain their own terms.
+
+[Third-party notices](THIRD_PARTY_NOTICES.txt) record package versions, declared licences, Cargo sources and available author and repository details for locked dependencies. For Linux and Windows desktop releases they include licence, copyright, attribution and notice materials. The current inventory covers seven packages with checksum-pinned fallback files and 17 with reviewed attribution supplements.
+
+The bundled assets include Inter, Space Grotesk, Geist Mono and JetBrains Mono fonts under the SIL Open Font License 1.1 and MIT-licensed noise functions. [The asset manifest](packaging/bundled-assets.json) records the hashes. Run `packaging/generate-third-party-notices.sh --check` to catch stale metadata, changes in reviewed materials, gaps in coverage or unresolved packages.
