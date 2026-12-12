@@ -58,6 +58,7 @@ fn mode_capabilities(provider_id: &str, active: bool) -> (bool, bool) {
     match provider_id {
         "grok" | "claude" => (true, true),
         "codex" | "gemini" => (false, true),
+        "local" => (true, true),
         _ => (true, false),
     }
 }
@@ -122,7 +123,7 @@ fn provider_specs() -> Vec<ProviderSpec> {
             cli_provider: Some(CliProvider::Grok),
             login_command: "grok login",
             status_command: None,
-            model_family: "Grok 4.5, Composer 2.5",
+            model_family: "Grok 4.7, Composer 2.5",
             docs_url: "https://x.ai/cli",
             note: "Official Grok CLI adapter. Subscription credentials stay in the CLI cache.",
             active: true,
@@ -140,7 +141,7 @@ fn provider_specs() -> Vec<ProviderSpec> {
             cli_provider: Some(CliProvider::Claude),
             login_command: "claude auth login",
             status_command: Some("claude auth status"),
-            model_family: "Claude Sonnet / Opus via Claude Code",
+            model_family: "Claude Fable, Opus, Sonnet and Haiku via Claude Code",
             docs_url: "https://code.claude.com/docs/en/authentication",
             note: "Official Claude Code adapter with isolated chat and agent runtimes.",
             active: true,
@@ -184,6 +185,24 @@ fn provider_specs() -> Vec<ProviderSpec> {
             local: false,
             scores: [3, 4, 4, 4, 4],
             context_window: 1_000_000,
+        },
+        ProviderSpec {
+            id: "local",
+            name: "Local models",
+            vendor: "This computer",
+            adapter_state: "harness",
+            auth: "None",
+            cli_provider: None,
+            login_command: "Install llama.cpp's llama-server (or set CONSILIUM_LOCAL_ENGINE to your engine's command) and keep GGUF model files in ~/models or CONSILIUM_MODEL_DIRS, or list a running engine in CONSILIUM_LOCAL_ENDPOINTS",
+            status_command: None,
+            model_family: "Model files on disk and models your engine serves",
+            docs_url: "",
+            note: "Local mode: Consilium's own harness, tuned per model (Qwen 4, Qwen 3.8, Inkling 2 Mini, Gemma and others). Starts your engine, or llama.cpp's llama-server, for model files on disk and finds one already running. The agent's tools run in a sandbox.",
+            active: true,
+            required_env: &[],
+            local: true,
+            scores: [5, 5, 4, 3, 4],
+            context_window: 0,
         },
         ProviderSpec {
             id: "openai-compatible",
@@ -284,7 +303,7 @@ fn provider_specs() -> Vec<ProviderSpec> {
             cli_provider: None,
             login_command: "Set MISTRAL_API_KEY and MISTRAL_MODEL",
             status_command: None,
-            model_family: "Mistral, Magistral, Devstral",
+            model_family: "Mistral Large 4, Mistral Small 4, Ministral 3",
             docs_url: "https://docs.mistral.ai/api/endpoint/chat",
             note: "Direct Mistral OpenAI-compatible API route. Optional and potentially billable.",
             active: true,
@@ -302,7 +321,7 @@ fn provider_specs() -> Vec<ProviderSpec> {
             cli_provider: None,
             login_command: "Set DEEPSEEK_API_KEY and DEEPSEEK_MODEL",
             status_command: None,
-            model_family: "DeepSeek Chat / Reasoner",
+            model_family: "DeepSeek Flash / V4 Pro",
             docs_url: "https://api-docs.deepseek.com/",
             note: "Direct DeepSeek OpenAI-compatible API route. Optional and potentially billable.",
             active: true,
@@ -360,9 +379,11 @@ where
             let installed = spec.cli_provider.map(&mut cli_installed).unwrap_or(false);
             let configured = env_configured(spec.required_env);
             let privacy_allowed = spec.id != "gemini" || crate::gemini::visible_prompts_allowed();
+            let configured = configured || (spec.id == "local" && crate::local::route_available());
             let available = spec.active && (installed || configured) && privacy_allowed;
-            let local = spec.local
-                && std::env::var("OPENAI_COMPAT_BASE_URL")
+            let local = spec.id == "local"
+                || spec.local
+                    && std::env::var("OPENAI_COMPAT_BASE_URL")
                     .ok()
                     .is_some_and(|endpoint| endpoint_is_local(&endpoint));
             let [mut privacy_score, mut cost_score, mut latency_score, reasoning_score, tool_score] =

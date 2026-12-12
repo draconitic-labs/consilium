@@ -19,6 +19,16 @@ pub trait StateFile {
     fn write_state(&self, contents: &str) -> Result<(), String>;
 }
 
+impl StateFile for consilium_backend::SessionStore {
+    fn read_state(&self) -> Option<String> {
+        self.read_particle_state()
+    }
+
+    fn write_state(&self, contents: &str) -> Result<(), String> {
+        self.write_particle_state(contents)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct GuardState {
     starting: bool,

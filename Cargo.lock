@@ -544,6 +544,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "consilium-app"
+version = "0.2.0"
+dependencies = [
+ "consilium-backend",
+ "consilium-field",
+ "wisp",
+]
+
+[[package]]
+name = "consilium-backend"
+version = "0.2.0"
+dependencies = [
+ "grok-chat-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "consilium-field"
+version = "0.2.0"
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1562,6 +1586,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "shlex",
  "tokio",
  "tokio-util",
  "url",
@@ -1571,13 +1596,10 @@ dependencies = [
 name = "grok-chat-desktop"
 version = "0.2.0"
 dependencies = [
- "grok-chat-core",
+ "consilium-backend",
  "serde",
- "serde_json",
  "tauri",
  "tauri-build",
- "tokio",
- "tokio-util",
 ]
 
 [[package]]
@@ -5641,6 +5663,11 @@ dependencies = [
  "cfg-if",
  "windows-sys 0.59.0",
 ]
+
+[[package]]
+name = "wisp"
+version = "0.1.0"
+source = "git+https://github.com/draconitic-labs/wisp?rev=c9d4a803c7660f61c0c2c98b3fabb722efc50025#c9d4a803c7660f61c0c2c98b3fabb722efc50025"
 
 [[package]]
 name = "wit-bindgen"
