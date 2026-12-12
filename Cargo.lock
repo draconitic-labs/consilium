@@ -5667,7 +5667,7 @@ dependencies = [
 [[package]]
 name = "wisp"
 version = "0.1.0"
-source = "git+https://github.com/draconitic-labs/wisp?rev=c9d4a803c7660f61c0c2c98b3fabb722efc50025#c9d4a803c7660f61c0c2c98b3fabb722efc50025"
+source = "git+https://github.com/draconitic-labs/wisp?rev=c0192110ff5c5088edc466006203203d03fe39af#c0192110ff5c5088edc466006203203d03fe39af"
 
 [[package]]
 name = "wit-bindgen"
