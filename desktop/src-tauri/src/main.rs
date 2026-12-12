@@ -826,19 +826,17 @@ fn fallback_models() -> Vec<ModelInfo> {
     vec![
         ModelInfo {
             id: GROK_DEFAULT_MODEL.into(),
-            name: "Grok 4.5".into(),
-            description: Some(
-                "Grok Build default for coding, agentic tasks, and knowledge work".into(),
-            ),
+            name: "Grok 4.7".into(),
+            description: Some("The newest Grok model in Grok Build".into()),
             context_window: Some(500_000),
             supports_effort: true,
             efforts: cli_reasoning_efforts(),
         },
         ModelInfo {
-            id: "grok-composer-2.5-fast".into(),
-            name: "Composer 2.5 Fast".into(),
-            description: Some("Cursor's latest fast coding model".into()),
-            context_window: None,
+            id: "composer-2.5".into(),
+            name: "Composer 2.5".into(),
+            description: Some("Grok Build's own agentic model".into()),
+            context_window: Some(200_000),
             supports_effort: false,
             efforts: Vec::new(),
         },
@@ -913,7 +911,7 @@ fn model_from_map(map: &serde_json::Map<String, serde_json::Value>) -> Option<Mo
 }
 
 /// Models the grok CLI knows about, read from its local cache; falls
-/// back to the known Grok 4.5 default if the cache is missing or unreadable.
+/// back to the known Grok 4.7 default if the cache is missing or unreadable.
 fn grok_models() -> Vec<ModelInfo> {
     let Some(home) = user_home_dir() else {
         return fallback_models();
@@ -973,21 +971,10 @@ fn claude_models() -> Vec<ModelInfo> {
             efforts: cli_reasoning_efforts(),
         },
         ModelInfo {
-            id: "sonnet".into(),
-            name: "Claude Sonnet alias".into(),
+            id: "fable".into(),
+            name: "Claude Fable alias".into(),
             description: Some(
-                "Claude Code's current Sonnet alias; the CLI resolves the exact release.".into(),
-            ),
-            context_window: None,
-            supports_effort: true,
-            efforts: cli_reasoning_efforts(),
-        },
-        ModelInfo {
-            id: "claude-sonnet-4-6".into(),
-            name: "Claude Sonnet 4.6".into(),
-            description: Some(
-                "Pins Claude Code to Sonnet 4.6 instead of following the moving Sonnet alias."
-                    .into(),
+                "Claude Code's current Fable alias; the CLI resolves the exact release.".into(),
             ),
             context_window: None,
             supports_effort: true,
@@ -1004,12 +991,33 @@ fn claude_models() -> Vec<ModelInfo> {
             efforts: cli_reasoning_efforts(),
         },
         ModelInfo {
+            id: "sonnet".into(),
+            name: "Claude Sonnet alias".into(),
+            description: Some(
+                "Claude Code's current Sonnet alias; the CLI resolves the exact release.".into(),
+            ),
+            context_window: None,
+            supports_effort: true,
+            efforts: cli_reasoning_efforts(),
+        },
+        ModelInfo {
+            id: "claude-sonnet-5-5".into(),
+            name: "Claude Sonnet 5.5".into(),
+            description: Some(
+                "Pins Claude Code to Sonnet 5.5 instead of following the moving Sonnet alias."
+                    .into(),
+            ),
+            context_window: None,
+            supports_effort: true,
+            efforts: cli_reasoning_efforts(),
+        },
+        ModelInfo {
             id: "haiku".into(),
             name: "Claude Haiku alias".into(),
             description: Some(
                 "Claude Code's current Haiku alias; the CLI resolves the exact release.".into(),
             ),
-            context_window: Some(200_000),
+            context_window: None,
             supports_effort: true,
             efforts: cli_reasoning_efforts(),
         },
@@ -2302,7 +2310,7 @@ mod tests {
     fn grok_default_model_gets_full_cli_effort_ladder() {
         let raw = serde_json::json!({
             "id": GROK_DEFAULT_MODEL,
-            "name": "Grok 4.5",
+            "name": "Grok 4.7",
             "description": "cached model",
             "context_window": 500000,
             "supports_reasoning_effort": true,

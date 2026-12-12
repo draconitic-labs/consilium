@@ -28,7 +28,7 @@ const agentToggle = $("agent-toggle");
 const routingProfileSelect = $("routing-profile-select");
 const requestState = window.ConsiliumRequestState;
 const fieldState = window.ConsiliumFieldState;
-const GROK_DEFAULT_MODEL = "grok-4.5";
+const GROK_DEFAULT_MODEL = "grok-4.7";
 
 let invoke, listen;
 let messages = []; // {role, content} — sent to the backend
@@ -267,7 +267,7 @@ async function bootField() {
   if (fieldWanted.motion && !reduced && !emptyState.hidden && !fieldSwitching && !f.isFallback()) {
     // the wordmark forms from the particles, then becomes the iris
     try {
-      await document.fonts.load('700 150px "Space Grotesk"');
+      await document.fonts.load('104px "Michroma"');
     } catch {
       // the wordmark falls back to the system face
     }
@@ -276,7 +276,7 @@ async function bootField() {
     f.setIdle(false);
     f.setFormation(
       "text",
-      { text: "CONSILIUM", fontPx: 150, cx: iris.cx || 0, cy: iris.cy || 0.3, width: 1.05 },
+      { text: "CONSILIUM", fontPx: 104, cx: iris.cx || 0, cy: iris.cy || 0.3, width: 1.05 },
       0.95
     );
     await new Promise((resolve) => setTimeout(resolve, 1400));
@@ -1268,6 +1268,8 @@ function ensureModelOption(modelId, source = "saved session", template = null) {
 
 function compactContext(tokens) {
   if (!Number.isFinite(tokens) || tokens <= 0) return "";
+  // rounded down, so a 1,048,576-token window reads 1M and none is overstated
+  if (tokens >= 1_000_000) return `${Math.floor(tokens / 100_000) / 10}M context`;
   if (tokens >= 1000) return `${Math.round(tokens / 1000)}K context`;
   return `${tokens} context`;
 }

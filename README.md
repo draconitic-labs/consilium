@@ -87,9 +87,9 @@ reviewed supplement set supplies concrete upstream attribution for nineteen
 generic MIT materials. `packaging/generate-third-party-notices.sh --check`
 fails on stale metadata, changed material, incomplete reviewed coverage, or an
 unresolved package. Its last section covers the assets bundled into the
-desktop interface: the Inter, Space Grotesk, Geist Mono and JetBrains Mono
-fonts (SIL Open Font License 1.1) and the MIT-licensed noise functions used by
-the particle field, each checked against the hashes in
+desktop interface: the Inter, Michroma and JetBrains Mono fonts (SIL Open
+Font License 1.1) and the MIT-licensed noise functions used by the particle
+field, each checked against the hashes in
 `packaging/bundled-assets.json`.
 
 The desktop currently supports these active routes:
@@ -181,9 +181,9 @@ decision; if none exists, startup falls back to the conservative manual rule.
 | `OPENAI_COMPAT_NAME` | No | Friendly label shown for the endpoint |
 
 The model catalog includes endpoint-agnostic suggestions from the Llama, Qwen,
-Mistral, DeepSeek, Gemma, Phi, GLM, and Kimi families. Model weights have their
-own licenses; Apache-2.0 licensing of Consilium does not relicense a model.
-Your server remains the source of truth for exact IDs and capabilities.
+Mistral, DeepSeek, Gemma, gpt-oss, Phi, GLM, and Kimi families. Model weights
+have their own licenses; Apache-2.0 licensing of Consilium does not relicense a
+model. Your server remains the source of truth for exact IDs and capabilities.
 
 ### Subscription CLI routes
 
