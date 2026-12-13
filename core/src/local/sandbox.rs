@@ -654,6 +654,19 @@ pub fn looks_secret(name: &str) -> bool {
 mod tests {
     use super::*;
 
+    // Keep fixtures out of the system temp directory, which bubblewrap hides.
+    // Create the root exclusively so we never reuse or remove an existing tree.
+    fn test_root(name: &str) -> PathBuf {
+        let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target");
+        std::fs::create_dir_all(&target).unwrap();
+        let root = target.join(format!("sandbox-{name}-{}", std::process::id()));
+        let builder = &mut std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(builder, 0o700);
+        builder.create(&root).unwrap();
+        root
+    }
+
     /// A policy over a made-up home at `root`, with `root/work` as the
     /// workspace and `root/.cargo` as a toolchain.
     fn policy(root: &Path) -> Policy {
@@ -676,7 +689,7 @@ mod tests {
 
     #[test]
     fn writes_stay_in_the_workspace_and_out_of_guarded_places() {
-        let root = std::env::temp_dir().join(format!("consilium-policy-{}", std::process::id()));
+        let root = test_root("policy");
         std::fs::create_dir_all(root.join("work/project/.git")).unwrap();
         std::fs::create_dir_all(root.join(".ssh")).unwrap();
         let p = policy(&root);
@@ -714,7 +727,7 @@ mod tests {
 
     #[test]
     fn reads_see_the_workspace_toolchains_and_system_files_only() {
-        let root = std::env::temp_dir().join(format!("consilium-reads-{}", std::process::id()));
+        let root = test_root("reads");
         std::fs::create_dir_all(root.join("work/project")).unwrap();
         let p = policy(&root);
         for allowed in [
@@ -744,7 +757,7 @@ mod tests {
 
     #[test]
     fn home_is_never_the_workspace() {
-        let root = std::env::temp_dir().join(format!("consilium-home-{}", std::process::id()));
+        let root = test_root("home");
         let home = root.join("home/user");
         let scratch = root.join("scratch");
         std::fs::create_dir_all(home.join("projects/app")).unwrap();
@@ -797,7 +810,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn sandbox_hides_home_and_cuts_the_network() {
-        let root = std::env::temp_dir().join(format!("consilium-bwrap-{}", std::process::id()));
+        let root = test_root("bwrap");
         std::fs::create_dir_all(root.join(".cargo")).unwrap();
         std::fs::create_dir_all(root.join("work/project/.git")).unwrap();
         std::fs::write(root.join("work/.env"), "").unwrap();
@@ -858,9 +871,7 @@ mod tests {
         if !available() {
             return;
         }
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../target")
-            .join(format!("sandbox-link-test-{}", std::process::id()));
+        let root = test_root("link");
         std::fs::create_dir_all(root.join("home/work")).unwrap();
         std::fs::create_dir_all(root.join("disk/cargo")).unwrap();
         std::fs::write(root.join("disk/cargo/config.toml"), "linked settings").unwrap();
@@ -901,10 +912,7 @@ mod tests {
         if !available() {
             return;
         }
-        // Not under /tmp, which the sandbox replaces with its own.
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../target")
-            .join(format!("sandbox-test-{}", std::process::id()));
+        let root = test_root("command");
         for dir in [".ssh", ".cargo", "elsewhere", "work/.git", "work/models"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
