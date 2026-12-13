@@ -1,0 +1,13 @@
+[package]
+name = "consilium-field"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["Draconitic Labs <support@draconitic.com>"]
+homepage = "https://ai.draconitic.com/consilium"
+repository = "https://github.com/draconitic-labs/consilium"
+description = "Consilium's particle field, simulated and drawn on the CPU"
+
+# No dependencies: the field is plain Rust over a pixel buffer, so any
+# window toolkit (wisp here) can show it.
+[dependencies]

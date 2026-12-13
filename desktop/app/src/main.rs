@@ -1,0 +1,55 @@
+//! Consilium, the desktop window: native Rust on wisp.
+//!
+//! `consilium` opens the window. `consilium --shots <dir>` draws every view
+//! with made-up content into PNG files instead, with no display and no
+//! backend. `--still` keeps the particle field still (it also stays still
+//! when the desktop asks for reduced motion).
+
+mod app;
+mod backend;
+mod demo;
+mod markdown;
+mod tokens;
+mod util;
+mod views;
+mod widgets;
+
+use std::path::PathBuf;
+use wisp::prelude::*;
+
+fn main() {
+    // The Gemini sign-in re-runs this binary as a helper; that run ends here.
+    consilium_backend::run_helper_if_requested();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(i) = args.iter().position(|a| a == "--shots") {
+        let dir = args
+            .get(i + 1)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("shots"));
+        if let Err(e) = demo::shots(&dir) {
+            eprintln!("consilium: could not write the screenshots: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let motion = !(args.iter().any(|a| a == "--still") || util::motion_reduced());
+    // Read the configuration before the window opens: it may set
+    // environment variables the providers need.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let backend = backend::Backend::new(move |e| {
+        let _ = tx.send(e);
+    });
+    let app = app::ConsApp::new(Some(backend.clone()), Some(rx), motion, util::utc_offset());
+    let mut opts = WindowOptions::new("Consilium")
+        .size(1180.0, 800.0)
+        .min_size(880.0, 560.0);
+    // The desktop matches this to consilium.desktop for the taskbar icon.
+    opts.app_id = "consilium".into();
+    let result = wisp::run(app, opts);
+    // Frees the GPU if Consilium started the local engine.
+    backend.shutdown();
+    if let Err(e) = result {
+        eprintln!("consilium: the window could not open: {e}");
+        std::process::exit(1);
+    }
+}

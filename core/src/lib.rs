@@ -6,6 +6,7 @@ pub mod cli;
 pub mod codex;
 pub mod gemini;
 pub mod google_api;
+pub mod local;
 pub mod open_models;
 pub mod providers;
 pub mod routing;
@@ -19,7 +20,7 @@ use color_eyre::eyre::{Result, WrapErr};
 use gemini::GeminiBackend;
 use google_api::GoogleApiClient;
 
-pub const GROK_DEFAULT_MODEL: &str = "grok-4.5";
+pub const GROK_DEFAULT_MODEL: &str = "grok-4.7";
 
 /// Installed desktop/TUI configuration file location for the current user.
 /// The path is exposed for onboarding UI; Consilium still only reads it and
@@ -40,6 +41,8 @@ pub enum Backend {
     Api(ApiClient),
     AnthropicApi(AnthropicApiClient),
     GoogleApi(GoogleApiClient),
+    /// Local models through Consilium's own harness (local mode).
+    Local(local::LocalBackend),
 }
 
 impl Backend {
@@ -52,6 +55,7 @@ impl Backend {
             Backend::Api(client) => client.provider_id(),
             Backend::AnthropicApi(_) => "anthropic-api",
             Backend::GoogleApi(_) => "gemini-api",
+            Backend::Local(_) => "local",
         }
     }
 
@@ -64,6 +68,7 @@ impl Backend {
             Backend::Api(client) => client.mode_label(),
             Backend::AnthropicApi(_) => "Anthropic API key",
             Backend::GoogleApi(_) => "Google AI API key",
+            Backend::Local(_) => "Local harness",
         }
     }
 
@@ -84,6 +89,7 @@ impl Backend {
             Backend::Api(client) => client.model(),
             Backend::AnthropicApi(client) => client.model(),
             Backend::GoogleApi(client) => client.model(),
+            Backend::Local(backend) => backend.model_label(),
         }
     }
 
@@ -105,6 +111,7 @@ impl Backend {
             Backend::Gemini(_) => "stateless".to_string(),
             Backend::Api(_) => "stateless".to_string(),
             Backend::AnthropicApi(_) | Backend::GoogleApi(_) => "stateless".to_string(),
+            Backend::Local(_) => "local".to_string(),
         }
     }
 
@@ -113,6 +120,7 @@ impl Backend {
             Backend::Cli(backend) => backend.reset_session(),
             Backend::Claude(backend) => backend.reset_session(),
             Backend::Codex(backend) => backend.reset_session(),
+            Backend::Local(backend) => backend.reset_session(),
             _ => {}
         }
     }
@@ -125,7 +133,7 @@ impl Backend {
             Backend::Codex(backend) => backend.session_id(),
             Backend::Gemini(_) => None,
             Backend::Api(_) => None,
-            Backend::AnthropicApi(_) | Backend::GoogleApi(_) => None,
+            Backend::AnthropicApi(_) | Backend::GoogleApi(_) | Backend::Local(_) => None,
         }
     }
 
@@ -139,6 +147,10 @@ impl Backend {
             }
             Backend::Codex(backend) => {
                 backend.set_session_context(id, agent);
+                backend.set_effort(effort);
+            }
+            Backend::Local(backend) => {
+                backend.reset_session();
                 backend.set_effort(effort);
             }
             _ => {}
@@ -205,6 +217,10 @@ impl Backend {
                 client.set_model(model);
                 Ok(())
             }
+            Backend::Local(backend) => {
+                backend.set_model(normalized_model(model).filter(|m| m != "auto"));
+                Ok(())
+            }
         }
     }
 
@@ -259,6 +275,12 @@ impl Backend {
                 }
                 Ok(())
             }
+            Backend::Local(backend) => {
+                if model.is_some() {
+                    backend.set_model(normalized_restored_model(model, &["auto"]));
+                }
+                Ok(())
+            }
         }
     }
 
@@ -271,6 +293,7 @@ impl Backend {
             Backend::Api(_) | Backend::AnthropicApi(_) | Backend::GoogleApi(_) => {
                 "default".to_string()
             }
+            Backend::Local(backend) => backend.effort().unwrap_or_else(|| "default".to_string()),
         }
     }
 
@@ -298,6 +321,10 @@ impl Backend {
                 } else {
                     Ok(())
                 }
+            }
+            Backend::Local(backend) => {
+                backend.set_effort(effort);
+                Ok(())
             }
             Backend::Api(_) | Backend::AnthropicApi(_) | Backend::GoogleApi(_) => {
                 if effort.is_some() {
@@ -425,6 +452,19 @@ impl Backend {
                     client.stream_chat(messages, cancel, tx).await;
                 });
             }
+            Backend::Local(backend) => {
+                if !images.is_empty() {
+                    send_preflight_error(
+                        tx,
+                        "Local mode does not take image attachments yet.".to_string(),
+                    );
+                    return;
+                }
+                let backend = backend.clone();
+                tokio::spawn(async move {
+                    backend.stream_chat(messages, agent, cancel, tx).await;
+                });
+            }
         }
     }
 }
@@ -487,6 +527,7 @@ pub fn load_backend(provider_id: &str) -> Result<Backend> {
     load_dotenv()?;
     match provider_id {
         "grok" => load_grok_cli(),
+        "local" => Ok(Backend::Local(local::LocalBackend::new())),
         "claude" => {
             let program = claude::find_claude().ok_or_else(|| {
                 color_eyre::eyre::eyre!(
