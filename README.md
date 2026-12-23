@@ -51,7 +51,7 @@ Earlier releases used the Flintglade name. The application ID `com.flintglade.co
 | llama.cpp | `http://127.0.0.1:8080/v1` |
 | vLLM | `http://127.0.0.1:8000/v1` |
 
-Consilium connects when a request uses the configured route. It does not probe this list. The model catalogue suggests Llama, Qwen, Mistral, DeepSeek, Gemma, Phi, GLM and Kimi families. Check your server for installed IDs and capabilities. Model weights have their own licences.
+Consilium connects when a request uses the configured route. It does not probe this list. The model catalogue suggests Llama, Qwen, Mistral, DeepSeek, Gemma, gpt-oss, Phi, GLM and Kimi families. Check your server for installed IDs and capabilities. Model weights have their own licences.
 
 ## Provider configuration
 
@@ -229,4 +229,4 @@ Consilium uses the [Apache License 2.0](LICENSE). Third-party software, services
 
 [Third-party notices](THIRD_PARTY_NOTICES.txt) record package versions, declared licences, Cargo sources and available author and repository details for locked dependencies. For Linux and Windows desktop releases they include licence, copyright, attribution and notice materials. The current inventory covers seven packages with checksum-pinned fallback files and 17 with reviewed attribution supplements.
 
-The bundled assets include Inter, Space Grotesk, Geist Mono and JetBrains Mono fonts under the SIL Open Font License 1.1 and MIT-licensed noise functions. [The asset manifest](packaging/bundled-assets.json) records the hashes. Run `packaging/generate-third-party-notices.sh --check` to catch stale metadata, changes in reviewed materials, gaps in coverage or unresolved packages.
+The bundled assets include Inter, Michroma and JetBrains Mono fonts under the SIL Open Font License 1.1 and MIT-licensed noise functions. [The asset manifest](packaging/bundled-assets.json) records the hashes. Run `packaging/generate-third-party-notices.sh --check` to catch stale metadata, changes in reviewed materials, gaps in coverage or unresolved packages.
