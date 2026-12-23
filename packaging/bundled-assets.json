@@ -30,54 +30,6 @@
       ]
     },
     {
-      "name": "Space Grotesk",
-      "version": "2.0.0",
-      "license": "OFL-1.1",
-      "source": "https://github.com/floriankarsten/space-grotesk/releases/download/2.0.0/SpaceGrotesk-2.0.0.zip",
-      "source_sha256": "53b415577d4139248555300710bea0d268c7a5be67b93de53b716a9736cabffd",
-      "files": [
-        {
-          "path": "desktop/ui/fonts/SpaceGrotesk-Medium.woff2",
-          "sha256": "f20a85be4c8a74ddad94d46fcce503666498855e5a87755d75cd728d801bbe58"
-        },
-        {
-          "path": "desktop/ui/fonts/SpaceGrotesk-Bold.woff2",
-          "sha256": "06d705cebbab916f0c0fe82b6c6f4cae06aa07fd6f5ee078421206040326ef63"
-        }
-      ],
-      "materials": [
-        {
-          "path": "desktop/ui/fonts/licenses/SpaceGrotesk-OFL.txt",
-          "origin": "SpaceGrotesk-2.0.0/OFL.txt in SpaceGrotesk-2.0.0.zip",
-          "sha256": "564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72"
-        }
-      ]
-    },
-    {
-      "name": "Geist Mono",
-      "version": "1.7.2",
-      "license": "OFL-1.1",
-      "source": "https://github.com/vercel/geist-font/releases/download/v1.7.2/geist-font-v1.7.2.zip",
-      "source_sha256": "7fc800d2ac6b92844895196e5041aca55d814c15db70c44f79b3b83ab82b04e2",
-      "files": [
-        {
-          "path": "desktop/ui/fonts/GeistMono-Regular.woff2",
-          "sha256": "e4507fb4fb5f832fbbb6c06aea4206274ba3083007f23fa8cbc0e87a10acf95b"
-        },
-        {
-          "path": "desktop/ui/fonts/GeistMono-Medium.woff2",
-          "sha256": "85b99e603f84a47dc8118b5af058ad8f387d7c507a00faeef1b5b60eb371e844"
-        }
-      ],
-      "materials": [
-        {
-          "path": "desktop/ui/fonts/licenses/GeistMono-OFL.txt",
-          "origin": "geist-font/OFL.txt in geist-font-v1.7.2.zip",
-          "sha256": "c683bfbcc7e087f5d37a54ef628f10387c451a83ddc459b151403a164ac46c90"
-        }
-      ]
-    },
-    {
       "name": "JetBrains Mono",
       "version": "2.304",
       "license": "OFL-1.1",
@@ -94,6 +46,25 @@
           "path": "desktop/ui/fonts/licenses/JetBrainsMono-OFL.txt",
           "origin": "OFL.txt in JetBrainsMono-2.304.zip",
           "sha256": "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad"
+        }
+      ]
+    },
+    {
+      "name": "Michroma",
+      "version": "1.100",
+      "license": "OFL-1.1",
+      "source": "https://github.com/google/fonts/tree/4ca0406654c07735784e64d40b1b1c4f94f9ea29/ofl/michroma",
+      "files": [
+        {
+          "path": "desktop/ui/fonts/Michroma-Regular.ttf",
+          "sha256": "b62301163788bc5b7f8fcac0b74b184e34e1827e577b499ecb724da065098f87"
+        }
+      ],
+      "materials": [
+        {
+          "path": "desktop/ui/fonts/licenses/Michroma-OFL.txt",
+          "origin": "ofl/michroma/OFL.txt in google/fonts at commit 4ca0406654c07735784e64d40b1b1c4f94f9ea29",
+          "sha256": "33c39ce59a45bfb0dae3280e98bdb46be59d6d68efc62d4dc5fae90a26d2f393"
         }
       ]
     },
