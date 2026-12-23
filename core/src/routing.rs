@@ -165,6 +165,9 @@ pub fn decide(profile_id: &str, providers: &[ProviderInfo], agent: bool) -> Rout
     let mut candidates = providers
         .iter()
         .filter(|provider| provider.active && provider.available)
+        // Local mode is chosen explicitly; automatic profiles keep their
+        // existing cloud and endpoint routes.
+        .filter(|provider| provider.id != "local")
         .filter(|provider| {
             if agent {
                 provider.supports_agent
@@ -268,10 +271,13 @@ mod tests {
     fn local_first_prefers_local_and_keeps_cloud_fallback() {
         let providers = vec![
             provider("cloud", false, [2, 2, 5, 5, 5], 1_000_000),
-            provider("local", true, [5, 5, 3, 3, 0], 32_000),
+            provider("local-endpoint", true, [5, 5, 3, 3, 0], 32_000),
         ];
         let decision = decide("local-first", &providers, false);
-        assert_eq!(decision.selected_provider.as_deref(), Some("local"));
+        assert_eq!(
+            decision.selected_provider.as_deref(),
+            Some("local-endpoint")
+        );
         assert_eq!(decision.candidates.len(), 2);
     }
 

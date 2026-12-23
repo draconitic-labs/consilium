@@ -154,7 +154,7 @@ impl SseLineBuffer {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Message {
     pub role: String,
     pub content: String,
@@ -187,6 +187,7 @@ struct StreamDelta {
     reasoning: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
 pub enum StreamEvent {
     Token(String),
     /// Reasoning tokens (grok CLI only) — display-only, never history.

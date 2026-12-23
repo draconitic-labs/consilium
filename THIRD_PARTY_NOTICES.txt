@@ -22,8 +22,8 @@ reviewed hashes in packaging/bundled-assets.json.
 This generated file records upstream terms and notices; it does not replace
 the upstream license terms or make a legal conclusion about them.
 
-Cargo.lock SHA-256: 3be772a3b387ff2e6377248d543602f22989ad67d220e9245fe3b2700d45fe55
-Complete locked third-party inventory: 542 packages
+Cargo.lock SHA-256: b62b3c5227484c9a5c5ff391113a073ce3b24472086c3a86fe01b31710d5a4f8
+Complete locked third-party inventory: 543 packages
 Native release-target dependency set: 335 packages
 Included release-target materials: 604 files
 Checksum-pinned fallback packages: 7
@@ -4157,6 +4157,10 @@ Cargo package authors: Igor Shaula <gentoo90@gmail.com>
 Upstream repository: https://github.com/gentoo90/winreg-rs
 Source package: https://crates.io/crates/winreg/0.55.0
 Source archive: https://crates.io/api/v1/crates/winreg/0.55.0/download
+
+Package: wisp 0.1.0
+Declared license: MIT
+Cargo source: git+https://github.com/draconitic-labs/wisp?rev=c0192110ff5c5088edc466006203203d03fe39af#c0192110ff5c5088edc466006203203d03fe39af
 
 Package: wit-bindgen 0.57.1
 Declared license: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT

@@ -16,6 +16,7 @@
     gemini: "gemini",
     "gemini-api": "gemini",
     "openai-compatible": "local",
+    local: "local",
   });
 
   const WORLDS = Object.freeze(["consilium", "codex", "claude", "grok", "gemini", "local"]);

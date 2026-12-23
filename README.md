@@ -51,7 +51,7 @@ Earlier releases used the Flintglade name. The application ID `com.flintglade.co
 | llama.cpp | `http://127.0.0.1:8080/v1` |
 | vLLM | `http://127.0.0.1:8000/v1` |
 
-Consilium connects when a request uses the configured route. It does not probe this list. The model catalogue suggests Llama, Qwen, Mistral, DeepSeek, Gemma, gpt-oss, Phi, GLM and Kimi families. Check your server for installed IDs and capabilities. Model weights have their own licences.
+This compatible endpoint route connects when selected. The native preview's [Local agent](#local-mode) also discovers running engines. The model catalogue suggests Llama, Qwen, Mistral, DeepSeek, Gemma, gpt-oss, Phi, GLM and Kimi families. Check your server for installed IDs and capabilities. Model weights have their own licences.
 
 ## Provider configuration
 
@@ -143,6 +143,8 @@ The routing panel lists eligible providers in order and explains the selection. 
 
 ## Desktop and terminal controls
 
+These controls describe the packaged desktop and terminal. The [native preview](#native-desktop-app-preview) has its own controls.
+
 Both interfaces accept `/help`, `/clear`, `/new` and `/model <exact-id>`. Clearing hides the visible transcript while preserving context. Starting a new chat or switching models starts with empty context.
 
 | Action | Desktop | Terminal |
@@ -215,7 +217,71 @@ CI runs Rust and frontend tests on Ubuntu 24.04 and Windows. Release builds run 
 
 The Tauri desktop app (`grok-chat-desktop`) and ratatui terminal (`grok-chat`) share `grok-chat-core`. Each provider module handles its own command construction and parsing. The adapters report text, thoughts, session updates, completion and errors through a common stream. This keeps cancellation and streaming consistent.
 
-The Tauri shell manages desktop sessions locally.
+The packaged Tauri shell and native preview share `desktop/backend` for routes, models, messages, saved sessions and the Agents view. Local mode lives in `core/src/local`.
+
+## Native desktop app (preview)
+
+The packaged desktop still uses Tauri. This branch also includes a Rust window in [`desktop/app`](desktop/app/) built on [Wisp](https://github.com/draconitic-labs/wisp). Both windows use [the same backend](desktop/backend/).
+
+```bash
+cargo run --locked --release -p consilium-app            # the window
+cargo run --locked --release -p consilium-app -- --still # the art held still
+cargo run --locked --release -p consilium-app -- --shots shots/
+```
+
+The [CPU renderer](desktop/field/) draws the background. The field changes when you send a message or select an agent. Use `--still` to stop the motion. The window also respects your desktop's reduced-motion preference.
+
+`--shots <dir>` renders every view as a PNG using sample content. It needs no display, providers or saved chats. The icon and mark are in [`desktop/icons/cluster/`](desktop/icons/cluster/).
+
+**Chat** lists saved conversations on the left. Choose the route, model and effort under the composer. **Tools** enables agent mode.
+
+**Agents** shows active Claude Code and Codex sessions and their subagents on Linux. It reads the session files in `~/.claude/sessions`, `~/.claude/projects` and `~/.codex/sessions`. Select a session to follow its messages, reasoning and tool calls. Messages reach Claude Code through the cross-session inbox, which cannot approve permission prompts. Codex receives them through its app-server daemon.
+
+**+ Claude Code** and **+ Codex** open a terminal in your chosen folder. Konsole requires “Enable the security sensitive parts of the DBus API” for typing into tabs. This setting lets every program in your session type into Konsole. Leave it off unless you need it.
+
+### Local mode
+
+Select **Local agent** to use Consilium's own model runner. It keeps the conversation when you switch routes. Profiles for Qwen 4, Qwen 3.8, Inkling 2 Mini, Gemma and other models adjust sampling and reasoning levels. The runner detects loops, repairs tool calls, discourages repeated calls and keeps history compatible with prompt caching.
+
+The model picker lists files and running engines.
+
+- **Files.** By default, Consilium looks for GGUF files in `~/models`, `~/Models`, llama.cpp's cache and LM Studio's model folders. Set `CONSILIUM_MODEL_DIRS` for other locations. Sending the first message starts `llama-server` on a free local port or launches the engine in `CONSILIUM_LOCAL_ENGINE`.
+- **Running engines.** Consilium checks local ports 8080, 11434, 1234, 8000, 5000, 8081 and 8888. You can also list endpoints in `CONSILIUM_LOCAL_ENDPOINTS`.
+
+On Linux with systemd, a managed engine runs in a user scope capped at 80% of memory by default. Logs go to `~/.cache/consilium`. The engine stops when Consilium exits unless `CONSILIUM_LOCAL_KEEP_SERVER` is set.
+
+For a custom engine command, use placeholders such as `CONSILIUM_LOCAL_ENGINE="/opt/engine/serve --model {model} --port {port} --context {context}"`. Engines must support OpenAI-style `GET /v1/models` and streaming `POST /v1/chat/completions` with tools.
+
+Requests can include `reasoning_effort` and `reasoning_budget_tokens`. An optional `GET /v1/engine` response reports `context_tokens`, `reasoning_levels` and `controls`. If `controls` lists `reasoning_end`, `POST /v1/chat/completions/control` accepts the request `id` and `"action": "reasoning_end"` to end a reasoning block mid-stream. For llama.cpp, Consilium reads `GET /props` and `timings`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CONSILIUM_LOCAL_ENGINE` | `llama-server` | Command that serves one model file, with `{model}`, `{port}`, `{context}` |
+| `CONSILIUM_LOCAL_FORMATS` | `gguf` | Model file types the engine loads |
+| `CONSILIUM_MODEL_DIRS` | model locations above | Folders to search for model files, separated like `PATH` |
+| `CONSILIUM_LOCAL_MODEL` | first found | `file:/path/model.gguf` or `http://host:port#model` |
+| `CONSILIUM_LOCAL_ENDPOINTS` | none | Comma-separated base URLs of engines you run |
+| `CONSILIUM_LOCAL_CONTEXT` | per model | Context length for an engine Consilium starts |
+| `CONSILIUM_LOCAL_MEMORY_MAX` | 80% of memory | Memory cap for that engine's scope |
+| `CONSILIUM_LOCAL_NO_SCOPE` | unset | Start the engine outside a systemd scope |
+| `CONSILIUM_LOCAL_KEEP_SERVER` | unset | Keep the model loaded after Consilium exits |
+| `CONSILIUM_LLAMA_SERVER`, `CONSILIUM_LLAMA_ARGS` | `llama-server` on `PATH` | The llama.cpp binary and extra flags |
+| `CONSILIUM_LOCAL_WORKSPACE` | a scratch folder | The folder the local agent's tools may change (never home itself) |
+| `CONSILIUM_LOCAL_READ` | none | More folders the agent may read, separated like `PATH` |
+| `CONSILIUM_LOCAL_NETWORK` | unset | `1` lets the agent's sandboxed commands use the network |
+| `CONSILIUM_LOCAL_UNSANDBOXED` | unset | `1` runs shell commands without a sandbox where none is available |
+
+### What the local agent may do
+
+**Tools run without approval prompts.** A model can use `bash`, `read_file`, `write_file`, `edit_file`, `search` and `list_dir`. Treat files, command output and engine replies as untrusted inputs. Review changes before building or running anything outside the sandbox.
+
+- **Workspace.** The agent can modify one directory, set by `CONSILIUM_LOCAL_WORKSPACE`. The default is an empty scratch directory in `~/.cache/consilium`. The workspace cannot be your home directory or one of its ancestors.
+- **Protected files.** Existing `.git` directories, model folders and settings such as `CLAUDE.md`, `AGENTS.md`, `.claude`, `.codex`, `.mcp.json` and `.vscode` stay read-only. The agent cannot see `.env` files, apart from `.env.example`. File tools refuse protected names. Shell commands may still create a protected name that was absent.
+- **Read access.** The rest of your home directory stays hidden except for read-only toolchains (`~/.cargo`, `~/.rustup`, `~/.local/bin`, `~/go`, `~/.nvm` and similar paths), Git settings and directories added through `CONSILIUM_LOCAL_READ`. System files outside home remain readable. Private keys, `~/.ssh`, `~/.gnupg`, cloud and provider logins, registry tokens and Consilium settings with API keys stay hidden even under visible directories.
+- **Shell.** [Bubblewrap](https://github.com/containers/bubblewrap) enforces this file view. It replaces `/run` and `/tmp`, isolates processes and users, blocks further user namespaces, clears the environment and removes access to the session bus and network by default. Output is capped in memory.
+- **Fallbacks.** Without bubblewrap, including on macOS, Windows and some containers, search stays inside the workspace and shell commands are refused. `CONSILIUM_LOCAL_UNSANDBOXED=1` permits commands without that isolation. `CONSILIUM_LOCAL_NETWORK=1` grants network access, including local services and, on X11, the display. Use either override only for trusted work.
+- **Command checks.** A text check rejects obvious deletion, privilege changes, Git pushes or discarded work, disk writes and system shutdown. It catches mistakes. The sandbox enforces the limits. A tool call written as text runs only at the end of a reply outside a code block.
+- **Engine identity.** On Linux, Consilium checks socket ownership before each request to an automatically discovered local port. It trusts endpoints explicitly listed in `CONSILIUM_LOCAL_ENDPOINTS`. It refuses other destinations, including unexpected addresses from saved chats. The engine receives no inherited API keys.
 
 ## Contributing and support
 
