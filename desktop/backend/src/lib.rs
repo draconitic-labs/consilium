@@ -2211,7 +2211,7 @@ mod tests {
     fn grok_default_model_gets_full_cli_effort_ladder() {
         let raw = serde_json::json!({
             "id": GROK_DEFAULT_MODEL,
-            "name": "Grok 4.5",
+            "name": "Grok 4.7",
             "description": "cached model",
             "context_window": 500000,
             "supports_reasoning_effort": true,

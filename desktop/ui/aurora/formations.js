@@ -110,7 +110,7 @@ function waist(n, { cx = 0, cy = 0, spread = 0.85, height = 0.62 } = {}) {
 }
 
 /* Text mask: rasterize glyphs offscreen, emit targets on ink pixels. */
-function textMask(n, text, { fontPx = 160, font = '700 {px}px "Space Grotesk", sans-serif', cx = 0, cy = 0, width = 1.5 } = {}) {
+function textMask(n, text, { fontPx = 160, font = '400 {px}px "Michroma", sans-serif', cx = 0, cy = 0, width = 1.5 } = {}) {
   const cnv = document.createElement('canvas');
   const ctx = cnv.getContext('2d', { willReadFrequently: true });
   cnv.width = 900; cnv.height = 260;
