@@ -8,6 +8,7 @@ packaging/attribution-supplements/* -text
 packaging/bundled-assets/* -text
 desktop/ui/fonts/licenses/* -text
 *.woff2 binary
+*.ttf binary
 
 # Keep the project license identical in Linux packages and the Windows
 # portable archive while retaining normal text treatment in Git.
