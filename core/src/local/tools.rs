@@ -769,7 +769,7 @@ mod tests {
         assert!(!ok.error, "{}", ok.text);
         let read = ws.run("read_file", &json!({"path": path}), &cancel).await;
         assert!(read.text.starts_with("1\t1"), "{}", read.text);
-        if !super::sandbox::available() {
+        if !crate::local::sandbox::available() {
             return;
         }
         let out = ws

@@ -73,7 +73,7 @@ impl Files {
     ) -> io::Result<String> {
         check(cancel)?;
         match name {
-            "read_file" => self.read(&super::canonical(&path)?, args, cancel),
+            "read_file" => self.read(&super::canonical(path)?, args, cancel),
             "list_dir" => list(path, args["after"].as_str().unwrap_or(""), cancel),
             "edit_file" | "write_file" => self.change(name, path, args, cancel),
             _ => unreachable!("file operation was selected by Workspace"),
