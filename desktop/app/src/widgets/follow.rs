@@ -2,16 +2,14 @@
 //! streaming answer stays in view, and stays put once the reader scrolls up.
 //! Scrolled up, a button at the bottom returns to the end.
 
-use super::style;
+use super::{GLYPH, Glyph, draw_glyph};
 use crate::tokens::*;
 use wisp::event::{Event, Key, MouseButton, PointerKind};
 use wisp::geom::{Point, Radii, Rect, Size};
-use wisp::text::{TextLayout, Weight};
 use wisp::ui::access::{Access, Role};
 use wisp::ui::{AccessCx, Constraints, Element, EventCx, LayoutCx, PaintCx, Widget};
 
 const BAR: f32 = 6.0;
-const JUMP: &str = "Jump to the end";
 
 struct St {
     offset: f32,
@@ -19,6 +17,7 @@ struct St {
     viewport: f32,
     follow: bool,
     serial: u64,
+    disclosures: usize,
     drag: Option<(f32, f32)>,
     jump: Option<Rect>,
 }
@@ -31,6 +30,7 @@ impl Default for St {
             viewport: 0.0,
             follow: true,
             serial: 0,
+            disclosures: 0,
             drag: None,
             jump: None,
         }
@@ -41,14 +41,20 @@ impl St {
     fn max(&self) -> f32 {
         (self.content - self.viewport).max(0.0)
     }
+    fn track(&self) -> f32 {
+        if self.jump.is_some() {
+            self.viewport - S8
+        } else {
+            self.viewport
+        }
+    }
     fn thumb(&self, w: f32) -> Option<Rect> {
         if self.content <= self.viewport + 0.5 || self.viewport <= 0.0 {
             return None;
         }
-        let h = (self.viewport * self.viewport / self.content)
-            .max(24.0)
-            .min(self.viewport);
-        let y = (self.viewport - h) * (self.offset / self.max().max(1e-6));
+        let track = self.track();
+        let h = (track * self.viewport / self.content).max(S6).min(track);
+        let y = (track - h) * (self.offset / self.max().max(1e-6));
         Some(Rect::new(w - BAR - 3.0, y, BAR, h))
     }
     fn set(&mut self, offset: f32) {
@@ -60,7 +66,7 @@ impl St {
 pub struct Follow<M> {
     child: Vec<Element<M>>,
     serial: u64,
-    label: TextLayout,
+    disclosures: usize,
 }
 
 /// `serial` changes when the app wants the end in view again (a message
@@ -69,11 +75,18 @@ pub fn follow<M>(child: impl Into<Element<M>>, serial: u64) -> Follow<M> {
     Follow {
         child: vec![child.into()],
         serial,
-        label: TextLayout::default(),
+        disclosures: 0,
     }
 }
 
 impl<M: 'static> Follow<M> {
+    /// When the reader expands a long thought or preview, keep the
+    /// disclosure and its first lines under the pointer.
+    pub fn disclosures(mut self, open: usize) -> Self {
+        self.disclosures = open;
+        self
+    }
+
     pub fn el(self) -> Element<M> {
         Element::new(self).fill()
     }
@@ -91,29 +104,27 @@ impl<M> Widget<M> for Follow<M> {
         );
         let vh = if bc.max.h.is_finite() { bc.max.h } else { cs.h };
         let size = bc.constrain(Size::new(cs.w, vh));
-        self.label = cx.fonts.layout(JUMP, &style(SIZE_S, Weight::Medium), None);
-        let jump = self.label.size.w + S4 * 2.0;
         let serial = self.serial;
         let st = cx.state::<St>();
         if st.serial != serial {
             st.serial = serial;
             st.follow = true;
+        } else if self.disclosures > st.disclosures {
+            st.follow = false;
         }
+        st.disclosures = self.disclosures;
         st.content = cs.h;
         st.viewport = size.h;
-        st.offset = if st.follow {
-            st.max()
+        if st.follow {
+            st.offset = st.max();
         } else {
-            st.offset.clamp(0.0, st.max())
-        };
-        st.jump = (st.max() - st.offset > size.h * 0.5).then(|| {
-            Rect::new(
-                ((size.w - jump) * 0.5).round(),
-                size.h - CONTROL - S4,
-                jump,
-                CONTROL,
-            )
-        });
+            // Collapsing back to the end resumes automatic following.
+            st.set(st.offset);
+        }
+        // The text column leaves S6 on each side. Keep the control in
+        // this gutter, including while a long thought grows underneath.
+        st.jump = (size.h >= S8 * 3.0 && st.max() - st.offset > size.h * 0.5)
+            .then(|| Rect::new(size.w - S6, size.h - S6 - S1, S6, S6));
         let offset = st.offset;
         self.child[0].set_pos(Point::new(0.0, -offset));
         size
@@ -158,13 +169,15 @@ impl<M> Widget<M> for Follow<M> {
             );
         }
         if let Some(j) = jump {
-            cx.painter.fill(j, Radii::all(RADIUS), RAISED);
-            cx.painter.border(j, Radii::all(RADIUS), 1.0, EDGE);
-            let l = &self.label;
-            cx.painter.text(
-                l,
-                Point::new(j.x + S4, (j.y + (j.h - l.size.h) * 0.5).round()),
-                INK,
+            let r = j.inflate(-1.0);
+            cx.painter.fill(r, Radii::all(S3), RAISED);
+            cx.painter.border(r, Radii::all(S3), 1.0, EDGE);
+            let inset = (j.w - GLYPH) * 0.5;
+            draw_glyph(
+                cx,
+                Glyph::ChevronDown,
+                Point::new(j.x + inset, j.y + inset),
+                CORONA,
             );
         }
     }
@@ -196,7 +209,7 @@ impl<M> Widget<M> for Follow<M> {
                         return false;
                     }
                     if p.pos.y < thumb.y || p.pos.y > thumb.bottom() {
-                        let frac = ((p.pos.y - thumb.h * 0.5) / (st.viewport - thumb.h).max(1.0))
+                        let frac = ((p.pos.y - thumb.h * 0.5) / (st.track() - thumb.h).max(1.0))
                             .clamp(0.0, 1.0);
                         let to = frac * st.max();
                         st.set(to);
@@ -211,7 +224,7 @@ impl<M> Widget<M> for Follow<M> {
                     let Some((y0, o0)) = st.drag else {
                         return false;
                     };
-                    let track = st.viewport - st.thumb(size.w).map_or(0.0, |t| t.h);
+                    let track = st.track() - st.thumb(size.w).map_or(0.0, |t| t.h);
                     let k = st.max() / track.max(1.0);
                     st.set(o0 + (p.pos.y - y0) * k);
                     cx.request_layout();
@@ -233,6 +246,8 @@ impl<M> Widget<M> for Follow<M> {
                 let to = match k.key {
                     Key::PageUp => st.offset - page,
                     Key::PageDown => st.offset + page,
+                    Key::Home => 0.0,
+                    Key::End => st.max(),
                     _ => return false,
                 };
                 st.set(to);
@@ -244,7 +259,10 @@ impl<M> Widget<M> for Follow<M> {
     }
 
     fn access(&self, _cx: &AccessCx) -> Access {
-        Access::new(Role::ScrollArea)
+        Access {
+            description: "Home for the start, End for the latest message".into(),
+            ..Access::new(Role::ScrollArea)
+        }
     }
     fn children(&self) -> &[Element<M>] {
         &self.child

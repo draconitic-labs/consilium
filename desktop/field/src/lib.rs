@@ -2532,9 +2532,9 @@ mod tests {
             .count();
         assert!(out.iter().all(|&p| p >> 24 == 0xff), "opaque");
         assert!(lit > w * h / 50, "lit pixels: {lit}");
-        // The web runs across the whole window, dense, with black between
-        // its fibres: 30 to 36% of a window this small is black to the eye
-        // over five seeds, so the web does not bleed into the background.
+        // The web runs across the whole window, dense, with black
+        // between its fibres: 30 to 36% of a window this small is black to
+        // the eye over five seeds.
         assert!(black > w * h / 4, "black pixels: {black}");
     }
 

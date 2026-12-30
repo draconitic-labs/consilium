@@ -5,6 +5,10 @@
 //! backend. `--still` keeps the particle field still (it also stays still
 //! when the desktop asks for reduced motion).
 
+// Without this, Windows opens a console behind the window.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+mod activity;
 mod app;
 mod backend;
 mod demo;
@@ -36,15 +40,21 @@ fn main() {
     // Read the configuration before the window opens: it may set
     // environment variables the providers need.
     let (tx, rx) = std::sync::mpsc::channel();
-    let backend = backend::Backend::new(move |e| {
-        let _ = tx.send(e);
-    });
+    let activity = tx.clone();
+    let backend = backend::Backend::new_monitored(
+        move |event| {
+            let _ = tx.send(backend::WindowEvent::Reply(event));
+        },
+        move |id, event| {
+            let _ = activity.send(backend::WindowEvent::Local(id, event));
+        },
+    );
     let app = app::ConsApp::new(Some(backend.clone()), Some(rx), motion, util::utc_offset());
     let mut opts = WindowOptions::new("Consilium")
         .size(1180.0, 800.0)
         .min_size(880.0, 560.0);
-    // The desktop matches this to consilium.desktop for the taskbar icon.
-    opts.app_id = "consilium".into();
+    // The launcher and icon carry this name, so the taskbar finds them.
+    opts.app_id = "com.flintglade.consilium".into();
     let result = wisp::run(app, opts);
     // Frees the GPU if Consilium started the local engine.
     backend.shutdown();

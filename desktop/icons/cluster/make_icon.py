@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Consilium's icon and logo: the cluster.
-
-The mass of tissue at the centre of the interface is the logo and the
-desktop icon, in the red of a stained neuron under a confocal microscope,
-on true black.
+"""Consilium's icon and logo, fifth drawing: the cluster.
 
 What it is: the folded mass of red neural tissue that forms at the centre of
 an empty chat, cut from the field itself (`source.png`, one frame of
@@ -26,11 +22,13 @@ Each size has its own drawing:
 
 Every size is drawn at 4x and reduced in linear light; the tile's edge sits
 on whole pixels. Needs numpy and Pillow.
-Usage: make_icon.py   writes png/consilium-<size>.png and mark.png (the
+Usage: make_icon.py   writes png/consilium-<size>.png, consilium.ico and mark.png (the
 in-app mark, `desktop/app/src/widgets/beacon.rs`), and prints where the
 mark's brightest cells are for the pulse the app runs over them.
 """
+import io
 import os
+import struct
 
 import numpy as np
 from PIL import Image, ImageFilter
@@ -236,11 +234,35 @@ def mark(display=40, k=2):
     return Image.fromarray((rgba * 255 + 0.5).astype(np.uint8))
 
 
+def windows_icon(sizes=(16, 24, 32, 48, 64, 128, 256)):
+    """consilium.ico: the 256 px picture as PNG, the smaller ones as bitmaps,
+    which every version of Windows draws."""
+    parts = []
+    for px in sizes:
+        im = Image.open(os.path.join(HERE, "png", f"consilium-{px}.png")).convert("RGBA")
+        b = io.BytesIO()
+        if px == 256:
+            im.save(b, "PNG")
+        else:
+            a = np.asarray(im)[::-1]
+            mask = np.packbits(np.pad(a[..., 3] == 0, ((0, 0), (0, -px % 32))), axis=1)
+            b.write(struct.pack("<IiiHHIIiiII", 40, px, 2 * px, 1, 32, 0, 0, 0, 0, 0, 0))
+            b.write(a[..., [2, 1, 0, 3]].tobytes() + mask.tobytes())
+        parts.append((px, b.getvalue()))
+    out, at = struct.pack("<HHH", 0, 1, len(parts)), 6 + 16 * len(parts)
+    for px, data in parts:
+        out += struct.pack("<BBBBHHII", px % 256, px % 256, 0, 0, 1, 32, len(data), at)
+        at += len(data)
+    with open(os.path.join(HERE, "consilium.ico"), "wb") as f:
+        f.write(out + b"".join(data for _, data in parts))
+
+
 def main():
     os.makedirs(os.path.join(HERE, "png"), exist_ok=True)
     for px in SIZES:
         render(px).save(os.path.join(HERE, "png", f"consilium-{px}.png"))
     mark().save(os.path.join(HERE, "mark.png"))
+    windows_icon()
     # where the mark's cells are, for the pulse the app runs over them
     print("mark cells:", [(round(x, 3), round(y, 3)) for x, y in bodies(source(), 6, 0.16)])
 

@@ -5,8 +5,8 @@
 //! (`desktop/icons/cluster/`, which makes `mark.png`). It is the picture of
 //! a state that is always also said in words beside it: dim at rest; lit
 //! while working, with its cells firing one after another (still when
-//! motion is off); a cell at its heart amber while an agent waits for
-//! you, as amber means everywhere else.
+//! motion is off); a cell at its heart amber while an agent waits for the
+//! user, as amber means everywhere else.
 
 use crate::tokens::*;
 use std::sync::OnceLock;

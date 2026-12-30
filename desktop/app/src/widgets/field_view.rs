@@ -237,7 +237,7 @@ impl FieldHost {
         let _ = self.tx.send(c);
     }
 
-    /// You set an agent to work (sent a prompt, opened an agent): the
+    /// The user set an agent to work (sent a prompt, opened an agent): the
     /// field surges for a few seconds (`Field::surge`).
     pub fn surge(&mut self) {
         self.send(Cmd::Surge);
@@ -745,7 +745,7 @@ impl IrisNotes {
         }
     }
 
-    fn lay(&self, fonts: &mut wisp::text::Fonts, width: f32) -> Laid {
+    fn lay(&self, fonts: &mut wisp::text::Fonts, width: f32, stage: f32) -> Laid {
         use crate::tokens::{SIZE_L, SIZE_LABEL, SIZE_M, SIZE_XL, SIZE_XS};
         use wisp::text::Weight;
         let e = wisp::text::TextLayout::default;
@@ -753,7 +753,12 @@ impl IrisNotes {
             Some(n) => (
                 fonts.layout(&n.title.to_uppercase(), &super::display(SIZE_XL), None),
                 fonts.layout(&n.title.to_uppercase(), &super::display(SIZE_L), None),
-                fonts.layout(&n.model, &super::style(SIZE_M, Weight::Regular), None),
+                super::fit(
+                    fonts,
+                    &n.model,
+                    &super::style(SIZE_M, Weight::Regular),
+                    (stage - 2.0 * (CORNER_IN + crate::tokens::S3)).max(1.0),
+                ),
                 n.facts
                     .iter()
                     .map(|(k, v)| {
@@ -789,11 +794,12 @@ impl IrisNotes {
         let more = (0..=MARKS_MAX)
             .map(|shown| {
                 let n = self.agents.len().saturating_sub(shown).max(hidden);
-                fonts.layout(
-                    &format!("and {n} more in Agents"),
-                    &super::style(SIZE_XS, Weight::Regular),
-                    None,
-                )
+                let label = if shown == 0 {
+                    "See Agents for details".to_owned()
+                } else {
+                    format!("and {n} more in Agents")
+                };
+                fonts.layout(&label, &super::style(SIZE_XS, Weight::Regular), None)
             })
             .collect();
         Laid {
@@ -824,7 +830,7 @@ impl<M> Widget<M> for IrisNotes {
             let x = (size.w * at).round() + r * ORBIT_OUT + LEADER;
             (size.w - x - LEDGER_EDGE).clamp(LEDGER_MIN, LEDGER_W)
         });
-        self.laid = Some(self.lay(cx.fonts, width));
+        self.laid = Some(self.lay(cx.fonts, width, size.w));
         size
     }
 
@@ -1015,7 +1021,9 @@ impl<M> Widget<M> for IrisNotes {
         }
         if shown < self.agents.len() {
             let more = &laid.more[shown.min(MARKS_MAX)];
-            cx.painter.text(more, Point::new(x, y - S1), INK_3);
+            if y - S1 + more.size.h <= bottom {
+                cx.painter.text(more, Point::new(x, y - S1), INK_3);
+            }
         }
     }
 }
@@ -1049,7 +1057,10 @@ impl<M> Widget<M> for Backing {
         const FADE: f32 = 96.0;
         let w = (self.width + FADE * 2.0).min(size.w);
         let x = ((size.w - w) * 0.5).round();
-        let f = (FADE / w).min(0.5);
+        // At minimum width the only spare space is the column's own
+        // padding. Keep the bright surge out of the first and last words.
+        let fade = FADE.min(((w - self.width) * 0.5).max(crate::tokens::S6));
+        let f = (fade / w).min(0.5);
         // Dark enough that the dust never competes with the words.
         let solid = crate::tokens::GROUND.with_alpha(0.94);
         let clear = crate::tokens::GROUND.with_alpha(0.0);
@@ -1062,7 +1073,7 @@ impl<M> Widget<M> for Backing {
         let laid =
             self.host
                 .borrow_mut()
-                .veil(cx.painter.origin(), r, 0.94, (FADE.min(w * 0.5), 0.0));
+                .veil(cx.painter.origin(), r, 0.94, (fade.min(w * 0.5), 0.0));
         if !laid {
             cx.painter.fill(r, Radii::ZERO, paint);
         }

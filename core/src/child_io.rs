@@ -741,7 +741,13 @@ mod tests {
         let stopped = tokio::time::timeout(std::time::Duration::from_secs(2), async {
             loop {
                 match std::fs::read_to_string(&stat_path) {
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => break Ok(()),
+                    // A task can disappear between opening and reading its proc entry.
+                    Err(error)
+                        if error.kind() == io::ErrorKind::NotFound
+                            || error.raw_os_error() == Some(libc::ESRCH) =>
+                    {
+                        break Ok(())
+                    }
                     Err(error) => break Err(error),
                     Ok(stat)
                         if stat

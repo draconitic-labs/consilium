@@ -1,7 +1,7 @@
 //! The agent selector: one tab for each running agent in the strip along
 //! the bottom of the Agents place, like the window list of a terminal
 //! multiplexer. A tab shows the agent's state as a dot (lit while it works,
-//! amber and lit while it waits for you), its channel number, its
+//! amber and lit while it waits for the user), its channel number, its
 //! name, and its state in words with how long ago it last did something.
 //! Subagents follow their parent, joined to it by an elbow rule. The current
 //! tab is held in corona corner brackets and set in a heavier weight.

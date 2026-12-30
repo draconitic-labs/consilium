@@ -22,6 +22,7 @@ pub enum ItemKind {
 }
 
 pub struct MenuItem<M> {
+    key: Option<String>,
     pub label: String,
     pub detail: Option<String>,
     pub msg: Option<M>,
@@ -32,6 +33,7 @@ pub struct MenuItem<M> {
 impl<M> MenuItem<M> {
     pub fn item(label: impl Into<String>, detail: Option<String>, current: bool, msg: M) -> Self {
         MenuItem {
+            key: None,
             label: label.into(),
             detail,
             msg: Some(msg),
@@ -39,8 +41,16 @@ impl<M> MenuItem<M> {
             kind: ItemKind::Item,
         }
     }
+    pub fn with_key(mut self, key: String) -> Self {
+        self.key = Some(key);
+        self
+    }
+    fn key(&self) -> &String {
+        self.key.as_ref().unwrap_or(&self.label)
+    }
     pub fn note(label: impl Into<String>) -> Self {
         MenuItem {
+            key: None,
             label: label.into(),
             detail: None,
             msg: None,
@@ -54,19 +64,25 @@ impl<M> MenuItem<M> {
 struct MenuState {
     open: u64,
     hi: Option<usize>,
+    keys: Vec<String>,
     scroll: f32,
     focused: bool,
 }
 
-const MAX_H: f32 = 420.0;
 const PAD: f32 = S1;
+
+type Search<M> = (String, fn(String) -> M);
 
 pub struct Menu<M> {
     items: Vec<MenuItem<M>>,
     on_close: M,
     open: u64,
     min_w: f32,
+    max_w: f32,
+    max_h: f32,
+    row_height: f32,
     name: String,
+    search: Option<Search<M>>,
     laid: Vec<(TextLayout, TextLayout)>,
     rows: Vec<(f32, f32)>,
     content_h: f32,
@@ -84,7 +100,11 @@ pub fn menu<M>(
         on_close,
         open,
         min_w: 200.0,
+        max_w: 440.0,
+        max_h: 420.0,
+        row_height: ROW,
         name: name.into(),
+        search: None,
         laid: Vec::new(),
         rows: Vec::new(),
         content_h: 0.0,
@@ -94,6 +114,17 @@ pub fn menu<M>(
 impl<M: Clone + 'static> Menu<M> {
     pub fn min_width(mut self, w: f32) -> Self {
         self.min_w = w;
+        self
+    }
+    pub fn search(mut self, query: String, update: fn(String) -> M) -> Self {
+        self.search = Some((query, update));
+        self
+    }
+    pub fn local_models(mut self) -> Self {
+        // Keep the release, quantization and engine readable above the window.
+        self.row_height = ROW + S4;
+        self.max_w = 540.0;
+        self.max_h = 7.0 * self.row_height + 2.0 * PAD;
         self
     }
     pub fn el(self) -> Element<M> {
@@ -129,7 +160,7 @@ impl<M> Menu<M> {
             .position(|&(top, h)| y >= top && y < top + h)
     }
     fn viewport(&self) -> f32 {
-        (self.content_h + PAD * 2.0).min(MAX_H)
+        (self.content_h + PAD * 2.0).min(self.max_h)
     }
     fn keep_visible(&self, st: &mut MenuState) {
         if let Some(i) = st.hi {
@@ -146,7 +177,9 @@ impl<M> Menu<M> {
 
 impl<M: Clone> Widget<M> for Menu<M> {
     fn layout(&mut self, cx: &mut LayoutCx, bc: Constraints) -> Size {
-        let max_w = bc.max.w.min(440.0);
+        self.max_h = self.max_h.min(bc.max.h);
+        let max_w = bc.max.w.min(self.max_w);
+        let stacked = self.row_height > ROW;
         let mut natural: f32 = self.min_w;
         let mut measured = Vec::with_capacity(self.items.len());
         for it in &self.items {
@@ -161,16 +194,14 @@ impl<M: Clone> Widget<M> for Menu<M> {
                 .as_deref()
                 .map(|d| cx.fonts.layout(d, &style(SIZE_XS, Weight::Regular), None))
                 .unwrap_or_default();
-            natural = natural.max(
-                S3 * 2.0
-                    + label.size.w
-                    + if it.detail.is_some() {
-                        S4 + detail.size.w
-                    } else {
-                        0.0
-                    }
-                    + PAD * 2.0,
-            );
+            let width = if stacked {
+                label.size.w.max(detail.size.w)
+            } else if it.detail.is_some() {
+                label.size.w + S4 + detail.size.w
+            } else {
+                label.size.w
+            };
+            natural = natural.max(S3 * 2.0 + width + PAD * 2.0);
             measured.push((label, detail));
         }
         let w = natural.min(max_w);
@@ -178,22 +209,33 @@ impl<M: Clone> Widget<M> for Menu<M> {
         self.rows.clear();
         let mut y = 0.0;
         for (it, (label, detail)) in self.items.iter().zip(measured) {
-            let label = if label.size.w > w - S3 * 2.0 - PAD * 2.0 - detail.size.w {
+            let space = w - S3 * 2.0 - PAD * 2.0;
+            let room = if stacked || it.detail.is_none() {
+                space
+            } else {
+                space - detail.size.w - S4
+            };
+            let label = if label.size.w > room {
                 let (size, weight) = if it.current {
                     (SIZE_S, Weight::SemiBold)
                 } else {
                     (SIZE_S, Weight::Regular)
                 };
-                fit(
-                    cx.fonts,
-                    &it.label,
-                    &style(size, weight),
-                    w - S3 * 2.0 - PAD * 2.0 - detail.size.w - S4,
-                )
+                fit(cx.fonts, &it.label, &style(size, weight), room)
             } else {
                 label
             };
-            let h = ROW;
+            let h = self.row_height;
+            let detail = if stacked && detail.size.w > space {
+                fit(
+                    cx.fonts,
+                    it.detail.as_deref().unwrap_or(""),
+                    &style(SIZE_XS, Weight::Regular),
+                    space,
+                )
+            } else {
+                detail
+            };
             self.rows.push((y, h));
             y += h;
             self.laid.push((label, detail));
@@ -210,20 +252,32 @@ impl<M: Clone> Widget<M> for Menu<M> {
             *st = MenuState {
                 open,
                 hi: current.or(first),
-                scroll: 0.0,
-                focused: false,
+                keys: self.items.iter().map(|item| item.key().clone()).collect(),
+                ..Default::default()
             };
+            self.keep_visible(st);
+        } else if st.keys.iter().ne(self.items.iter().map(MenuItem::key)) {
+            // A newly downloaded model can move the highlighted row. Keep
+            // that row under the pointer, or clear it if it disappeared.
+            if let Some(old) = st.hi {
+                st.hi = self
+                    .items
+                    .iter()
+                    .position(|item| item.key() == &st.keys[old]);
+                if let Some(new) = st.hi {
+                    st.scroll += (new as f32 - old as f32) * self.row_height;
+                }
+            }
+            if self.search.is_some() && st.keys.first() != self.items.first().map(MenuItem::key) {
+                st.hi = first;
+                st.scroll = 0.;
+            }
+            st.keys = self.items.iter().map(|item| item.key().clone()).collect();
         }
-        let mut st_copy = MenuState {
-            open: st.open,
-            hi: st.hi,
-            scroll: st.scroll,
-            focused: st.focused,
-        };
-        self.keep_visible(&mut st_copy);
+        // Wheel scrolling must survive a layout pass without snapping back
+        // to the previous highlight. Only opening and keys should reveal it.
         let max_scroll = (self.content_h - (self.viewport() - PAD * 2.0)).max(0.0);
-        let st = cx.state::<MenuState>();
-        st.scroll = st_copy.scroll.clamp(0.0, max_scroll);
+        st.scroll = st.scroll.clamp(0.0, max_scroll);
         bc.constrain(Size::new(w, self.viewport()))
     }
 
@@ -260,15 +314,21 @@ impl<M: Clone> Widget<M> for Menu<M> {
                 ItemKind::Item if it.msg.is_none() => INK_3,
                 ItemKind::Item => INK,
             };
-            let ty = (y + (h - label.size.h) * 0.5).round();
+            let stacked = self.row_height > ROW && it.detail.is_some();
+            let block = label.size.h + if stacked { detail.size.h } else { 0.0 };
+            let ty = (y + (h - block) * 0.5).round();
             cx.painter.text(label, Point::new(PAD + S3, ty), ink);
             if it.detail.is_some() {
-                let dy = (y + (h - detail.size.h) * 0.5).round();
-                cx.painter.text(
-                    detail,
-                    Point::new(size.w - PAD - S3 - detail.size.w, dy),
-                    INK_3,
-                );
+                let at = if stacked {
+                    Point::new(PAD + S3, ty + label.size.h)
+                } else {
+                    Point::new(
+                        size.w - PAD - S3 - detail.size.w,
+                        (y + (h - detail.size.h) * 0.5).round(),
+                    )
+                };
+                cx.painter
+                    .text(detail, at, if stacked { INK_2 } else { INK_3 });
             }
         }
         cx.painter.pop_clip();
@@ -278,7 +338,7 @@ impl<M: Clone> Widget<M> for Menu<M> {
             let h = (view * view / self.content_h).max(24.0);
             let y = PAD + (view - h) * (scroll / (self.content_h - view).max(1.0));
             cx.painter
-                .fill(Rect::new(size.w - 5.0, y, 3.0, h), Radii::all(1.5), EDGE);
+                .fill(Rect::new(size.w - 6.0, y, 3.0, h), Radii::all(1.5), CORONA);
         }
     }
 
@@ -320,6 +380,9 @@ impl<M: Clone> Widget<M> for Menu<M> {
                         let max = (self.content_h - (size.h - PAD * 2.0)).max(0.0);
                         let st = cx.state::<MenuState>();
                         st.scroll = (st.scroll + dy).clamp(0.0, max);
+                        st.hi = self
+                            .row_at(p.pos.y, st.scroll)
+                            .filter(|&i| self.choosable(i));
                         cx.request_paint();
                         true
                     }
@@ -327,12 +390,69 @@ impl<M: Clone> Widget<M> for Menu<M> {
                 }
             }
             Event::Key(k) => {
+                if let Some((input, emit)) = &self.search {
+                    let mut q = input.clone();
+                    match k.key {
+                        Key::Backspace => {
+                            q.pop();
+                        }
+                        Key::Space => q.push(' '),
+                        Key::Char(c)
+                            if !k.mods.command()
+                                && !k.mods.alt
+                                && !k.mods.logo
+                                && !c.is_control() =>
+                        {
+                            // Preserve first-letter cycling in a searchable
+                            // list. A different next letter extends the query.
+                            let cycle = c.is_alphanumeric()
+                                && input.chars().eq(std::iter::once(c))
+                                && self
+                                    .items
+                                    .iter()
+                                    .filter(|i| {
+                                        i.msg.is_some()
+                                            && i.label
+                                                .starts_with(|ch: char| ch.eq_ignore_ascii_case(&c))
+                                    })
+                                    .nth(1)
+                                    .is_some();
+                            if !cycle {
+                                q.push(c);
+                            }
+                        }
+                        _ => {}
+                    }
+                    if q != *input {
+                        cx.emit(emit(q));
+                        return true;
+                    }
+                }
                 let hi = cx.state::<MenuState>().hi;
                 let next = match k.key {
                     Key::Down => self.step(hi, true),
                     Key::Up => self.step(hi, false),
                     Key::Home => self.step(None, true),
                     Key::End => self.step(None, false),
+                    Key::Char(c)
+                        if c.is_alphanumeric()
+                            && !k.mods.command()
+                            && !k.mods.alt
+                            && !k.mods.logo =>
+                    {
+                        // A repeated first letter cycles through matching options.
+                        let n = self.items.len();
+                        let start = hi.map_or(0, |i| i + 1);
+                        (start..start + n)
+                            .map(|i| i % n)
+                            .find(|&i| {
+                                self.choosable(i)
+                                    && self.items[i]
+                                        .label
+                                        .starts_with(|ch: char| ch.eq_ignore_ascii_case(&c))
+                            })
+                            .or(hi)
+                    }
                     Key::Enter | Key::Space => {
                         if let Some(m) = hi.and_then(|i| self.items[i].msg.clone()) {
                             cx.emit(m);
@@ -358,8 +478,19 @@ impl<M: Clone> Widget<M> for Menu<M> {
         }
     }
 
-    fn access(&self, _cx: &AccessCx) -> Access {
-        Access::new(Role::List).name(self.name.clone())
+    fn access(&self, cx: &AccessCx) -> Access {
+        let mut access = Access::new(Role::List).name(self.name.clone());
+        if let Some(item) = cx
+            .state::<MenuState>()
+            .and_then(|state| state.hi)
+            .and_then(|i| self.items.get(i))
+        {
+            access.description = match &item.detail {
+                Some(detail) => format!("{} · {detail}", item.label),
+                None => item.label.clone(),
+            };
+        }
+        access
     }
     fn focusable(&self) -> bool {
         true

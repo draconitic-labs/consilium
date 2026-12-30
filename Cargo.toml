@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "tui", "desktop/src-tauri", "desktop/backend", "desktop/field", "desktop/app"]
+members = ["core", "tui", "desktop/backend", "desktop/field", "desktop/app"]
 
 [workspace.dependencies]
 tokio = { version = "1.52", features = ["full"] }

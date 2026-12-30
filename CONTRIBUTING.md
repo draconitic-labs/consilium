@@ -25,85 +25,37 @@ material that you do not have permission to distribute.
 - Prefer small, direct implementations with clear error and cancellation
   behavior over speculative abstraction.
 
-## Prerequisites
+## Build and test
 
-The checked-in `rust-toolchain.toml` selects the supported Rust release and
-`Cargo.lock` fixes the Rust dependency graph. Node.js is needed only for the
-dependency-free frontend test scripts; CI currently uses Node 24.
-
-On Debian or Ubuntu:
+Rust is the only prerequisite. `rust-toolchain.toml` selects the toolchain and
+`Cargo.lock` fixes every dependency.
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y \
-  build-essential libgtk-3-dev libwebkit2gtk-4.1-dev \
-  libayatana-appindicator3-dev librsvg2-dev patchelf
+cargo run --locked --release -p consilium-app
 ```
 
-Never put a real secret in a tracked file. Start local configuration with:
-
-```bash
-cp .env.example .env
-chmod 600 .env
-```
-
-`.env` and `target/` are ignored. Keep `Cargo.lock`, `.env.example`, tests,
-and public documentation tracked.
-
-## Clean, reproducible build
-
-From a fresh clone at the commit being tested:
-
-```bash
-rustc --version
-cargo --version
-node --version
-cargo fetch --locked
-cargo build --locked --release --workspace
-```
-
-The release executables are:
-
-```text
-target/release/grok-chat
-target/release/grok-chat-desktop
-```
-
-`--locked` makes Cargo fail instead of silently changing the dependency graph.
-For the closest repeatability, use the same OS image, compiler, linker, and
-absolute source path. The repository provides a reproducible procedure and
-locked inputs, but does not claim byte-for-byte identical native binaries
-across different operating systems or linkers.
-
-## Required validation
-
-Run the complete local gate before submitting:
+Run the same checks as CI before you submit:
 
 ```bash
 cargo fmt --all -- --check
-cargo check --locked --workspace
-cargo test --locked --workspace
 cargo clippy --locked --workspace --all-targets -- -D warnings
-for test in desktop/ui/*.test.js; do node "$test"; done
-packaging/generate-third-party-notices.sh --check
+cargo test --locked --workspace
 packaging/check-distribution.sh
-cargo build --locked --release --workspace
 ```
 
-`make test` is the convenient Rust-plus-frontend test entry point. The
-individual commands above are the authoritative contribution checklist and
-match CI.
+The last one needs `jq`, `shellcheck`, `appstreamcli` and
+`desktop-file-validate`. After a change to `Cargo.lock`, run
+`packaging/generate-third-party-notices.sh` and commit the result.
 
-For desktop changes, launch `make run-desktop` and exercise the default route,
-request cancellation, provider/model changes, session reopen, and the failure
-state you changed. A process printing that it is listening is not a functional
-test. For terminal changes, run `make run` in a real terminal and verify input,
-streaming, cancellation, resize, and exit behavior.
+`consilium --shots <folder>` draws every view with sample content. For a
+change to the window, also send a message, stop one, switch model and reopen a
+chat in the running app. `cargo run -p consilium-backend --example send --
+local` lists the local models it finds and asks one of them a question.
 
 Tests must not depend on paid API calls or a contributor's credentials. Use
-parser fixtures, a fake CLI executable, or a local mock HTTP server. Optional
-credentialed smoke tests can supplement, but never replace, deterministic
-public tests.
+parser fixtures, a fake command-line tool, or a local HTTP server.
+
+Never put a real secret in a tracked file.
 
 ## Provider adapter checklist
 

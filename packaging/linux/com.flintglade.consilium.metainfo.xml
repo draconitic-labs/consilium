@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Metadata is CC0-1.0; the application is Apache-2.0. -->
+<component type="desktop-application">
+  <id>com.flintglade.consilium</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Consilium</name>
+  <summary>Chat with models on this computer and with other AI tools</summary>
+  <developer id="com.draconiticlabs">
+    <name>Draconitic Labs</name>
+  </developer>
+  <description>
+    <p>Consilium is a desktop app for language models. It lists the models that Ollama, LM Studio, llama.cpp, vLLM, Jan and KoboldCpp are serving on this computer, and it can start llama-server for a GGUF file by itself.</p>
+    <p>Claude Code, Codex, Gemini and Grok work through their own command-line tools and sign-ins. Direct APIs work with your own keys.</p>
+    <p>Each answer shows which model wrote it. Conversations stay in a file on this computer. There is no account and no telemetry, and every feature is free.</p>
+  </description>
+  <launchable type="desktop-id">com.flintglade.consilium.desktop</launchable>
+  <provides>
+    <binary>consilium</binary>
+  </provides>
+  <url type="homepage">https://ai.draconitic.com/consilium</url>
+  <url type="vcs-browser">https://github.com/draconitic-labs/consilium</url>
+  <url type="bugtracker">https://github.com/draconitic-labs/consilium/issues</url>
+  <url type="donation">https://www.patreon.com/c/zach457</url>
+  <content_rating type="oars-1.1" />
+  <branding>
+    <color type="primary" scheme_preference="light">#ff6b81</color>
+    <color type="primary" scheme_preference="dark">#3a0a14</color>
+  </branding>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <releases>
+    <release version="0.3.0" date="2026-12-30">
+      <description>
+        <p>Consilium is now one native program instead of a web page in a frame. It finds running model servers by name, starts llama-server for GGUF files, shows the context window and speed of each local answer, and has a view of the Claude Code and Codex sessions running on the computer. The first release for macOS.</p>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-11-08">
+      <description>
+        <p>A new desktop look, a colour for each provider family, and Codex models read from the Codex CLI.</p>
+      </description>
+    </release>
+    <release version="0.1.1" date="2026-11-08">
+      <description>
+        <p>Hardened configuration discovery, provider privacy controls and patched TLS dependencies.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-07-13">
+      <description>
+        <p>Initial release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

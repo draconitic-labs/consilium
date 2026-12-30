@@ -1,19 +1,61 @@
 //! Per-model behaviour for local mode, kept as data.
 //!
-//! The values come from the models' cards and chat templates, llama.cpp's
-//! issue tracker and published community measurements.
+//! Values come from the model cards, chat templates, llama.cpp issues and
+//! published community measurements.
 
 use serde_json::{json, Map, Value};
+
+/// Explicit choices in an open local session. None leaves each model's
+/// chat, tool and reasoning presets intact.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LocalTuning {
+    pub temperature_hundredths: Option<u16>,
+    pub top_p_hundredths: Option<u16>,
+    pub top_k: Option<u16>,
+    pub placement: Placement,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Placement {
+    #[default]
+    Auto,
+    MapExperts,
+    WithoutAmd,
+}
+
+impl LocalTuning {
+    pub(super) fn apply(&self, body: &mut Value, native: bool) {
+        if let Some(n) = self.temperature_hundredths {
+            body["temperature"] = json!(f64::from(n) / 100.0);
+        }
+        if let Some(n) = self.top_p_hundredths {
+            body["top_p"] = json!(f64::from(n) / 100.0);
+        }
+        if let Some(n) = self.top_k {
+            body["top_k"] = json!(n);
+        }
+        // Zero disables top-k in Basalt. Draconitic uses the full
+        // vocabulary when the field is absent and rejects an empty set.
+        if native && body.get("top_k").and_then(Value::as_u64) == Some(0) {
+            body.as_object_mut().unwrap().remove("top_k");
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Family {
     /// Qwen4-35B-A3B and other Qwen 4 checkpoints (hybrid MoE).
     Qwen4,
+    /// Dense Qwen3 with a binary thinking switch.
+    Qwen3,
     /// Qwen3.8-27B (dense, hybrid attention).
     Qwen38,
     /// Thinking Machines' Inkling 2 Mini.
     Inkling,
     Gemma,
+    Glimmer,
+    MiniCpm,
+    Mistral,
     Generic,
 }
 
@@ -47,9 +89,9 @@ pub struct ModelProfile {
     /// Sampling for chat turns and for tool-loop turns.
     pub chat_sampling: Option<Sampling>,
     pub agent_sampling: Option<Sampling>,
-    /// Output cap for one model turn.
+    /// Explicit override. By default each request can use all remaining context.
     pub max_output_tokens: u32,
-    /// Tool-loop turns before the harness stops the task.
+    /// Runaway action guard, shared by all models and configurable.
     pub max_turns: u32,
     /// Default context length for a server Consilium starts.
     pub context: u32,
@@ -68,9 +110,28 @@ impl ModelProfile {
             .map(|(_, effort)| *effort)
     }
 
+    /// Shared by the settings preview and each request. None leaves
+    /// sampling to the engine.
+    pub fn sampling(&self, agent: bool, effort: Option<&str>) -> Option<Sampling> {
+        let level = self.effort(effort);
+        if matches!(self.family, Family::Qwen3 | Family::Qwen38)
+            && level.is_some_and(|e| e.level == "off")
+        {
+            Some(Sampling {
+                temperature: if agent { 0.2 } else { 0.7 },
+                top_p: 0.8,
+                ..QWEN_THINKING
+            })
+        } else if agent {
+            self.agent_sampling
+        } else {
+            self.chat_sampling
+        }
+    }
+
     /// Adds sampling and reasoning fields to a chat-completions request.
     /// `levels` are the reasoning levels the engine reports for the loaded
-    /// model (`/v1/engine`, or `/props` from llama.cpp's server), so a
+    /// model (`/v1/engine`, or `/props` for external servers), so a
     /// level the chat template rejects with an HTTP 400 is never sent.
     pub fn apply(
         &self,
@@ -79,22 +140,27 @@ impl ModelProfile {
         effort: Option<&str>,
         levels: &[String],
     ) {
-        let sampling = if agent {
-            self.agent_sampling
-        } else {
-            self.chat_sampling
-        };
-        if let Some(s) = sampling {
+        if let Some(s) = self.sampling(agent, effort) {
             body.insert("temperature".into(), json!(s.temperature));
             body.insert("top_p".into(), json!(s.top_p));
             body.insert("top_k".into(), json!(s.top_k));
             body.insert("min_p".into(), json!(s.min_p));
             body.insert("presence_penalty".into(), json!(s.presence_penalty));
         }
-        body.insert("max_tokens".into(), json!(self.max_output_tokens));
+        // The harness fills the remaining window after token counting.
+        if self.max_output_tokens != u32::MAX {
+            body.insert("max_tokens".into(), json!(self.max_output_tokens));
+        }
         if let Some(effort) = self.effort(effort) {
             if let Some(level) = pick_level(effort.level, levels) {
-                body.insert("reasoning_effort".into(), json!(level));
+                if self.family == Family::Glimmer {
+                    body.insert(
+                        "chat_template_kwargs".into(),
+                        json!({"reasoning_effort":level}),
+                    );
+                } else {
+                    body.insert("reasoning_effort".into(), json!(level));
+                }
             }
             if let Some(budget) = effort.budget {
                 body.insert("reasoning_budget_tokens".into(), json!(budget));
@@ -108,6 +174,10 @@ impl ModelProfile {
 fn pick_level(wanted: &str, levels: &[String]) -> Option<String> {
     if levels.is_empty() || levels.iter().any(|level| level == wanted) {
         return Some(wanted.to_string());
+    }
+    // The Basalt endpoint advertises its thinking switch as "none".
+    if wanted == "off" && levels.iter().any(|level| level == "none") {
+        return Some("none".into());
     }
     const ORDER: [&str; 7] = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
     let rank = |name: &str| ORDER.iter().position(|o| *o == name);
@@ -135,9 +205,66 @@ const QWEN_THINKING: Sampling = Sampling {
 };
 
 pub fn profile_for(model_id: &str) -> ModelProfile {
+    // A smaller generation budget is a user preference, never a limit
+    // inferred from model size. Keep the autonomous tool-loop guard separate.
+    let configured = |key: &str| {
+        std::env::var(key)
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .filter(|&n| n > 0)
+    };
+    let max_output_tokens = configured("CONSILIUM_LOCAL_MAX_OUTPUT").unwrap_or(u32::MAX);
+    let max_turns = configured("CONSILIUM_LOCAL_MAX_TURNS").unwrap_or(60);
     let id = model_id.to_ascii_lowercase().replace(['_', ' '], "-");
     let has = |needle: &str| id.contains(needle);
-    if has("qwen4") || has("qwen-4") {
+    if id == "nemochonk" || has("mistral-5-") {
+        ModelProfile {
+            family: Family::Mistral,
+            label: "Mistral 5",
+            efforts: [
+                (
+                    "low",
+                    Effort {
+                        level: "low",
+                        budget: Some(96),
+                    },
+                ),
+                (
+                    "medium",
+                    Effort {
+                        level: "high",
+                        budget: Some(256),
+                    },
+                ),
+                (
+                    "high",
+                    Effort {
+                        level: "high",
+                        budget: Some(512),
+                    },
+                ),
+                (
+                    "max",
+                    Effort {
+                        level: "max",
+                        budget: None,
+                    },
+                ),
+            ],
+            has_efforts: true,
+            chat_sampling: Some(Sampling {
+                temperature: 0.3,
+                top_p: 0.95,
+                top_k: 40,
+                min_p: 0.,
+                presence_penalty: 0.,
+            }),
+            agent_sampling: None,
+            max_output_tokens,
+            max_turns,
+            context: 65_536,
+        }
+    } else if has("qwen4") || has("qwen-4") {
         // Model card sampling. Presence 1.5 plus a reasoning budget fixed the
         // "I'm going to run the command now" narration loop in tool sessions
         // (Qwen4 HF discussion #123). Effort `off` is never used: Qwen4 then
@@ -182,10 +309,24 @@ pub fn profile_for(model_id: &str) -> ModelProfile {
                 presence_penalty: 1.5,
                 ..QWEN_THINKING
             }),
-            max_output_tokens: 32_768,
-            max_turns: 60,
+            max_output_tokens,
+            max_turns,
             context: 65_536,
         }
+    } else if id == "qwen38" {
+        // Native Qwen3.8 can disable thinking. Its enabled levels are
+        // different from Qwen3.5 even though both use qwen35 tensors.
+        let mut native = profile_for("qwen35");
+        native.family = Family::Qwen38;
+        native.label = "Qwen 3.8";
+        for ((_, effort), level) in native
+            .efforts
+            .iter_mut()
+            .zip(["off", "low", "medium", "xhigh"])
+        {
+            effort.level = level;
+        }
+        native
     } else if has("qwen3.8") || has("qwen3-8-") || has("qwen-3.8") || has("arete") {
         // Qwen3.8's template accepts xhigh, medium and low only, and raises
         // on `high`. Arete-27B is a Qwen3.8-27B fine-tune and shares it.
@@ -228,9 +369,55 @@ pub fn profile_for(model_id: &str) -> ModelProfile {
                 presence_penalty: 1.5,
                 ..QWEN_THINKING
             }),
-            max_output_tokens: 32_768,
-            max_turns: 60,
+            max_output_tokens,
+            max_turns,
             context: 32_768,
+        }
+    } else if matches!(id.as_str(), "qwen3" | "qwen35") || has("qwen3-8b") || has("qwen-3-8b") {
+        // Qwen3-8B supports thinking on/off, without Qwen4's intermediate levels.
+        let thinking = Some(Sampling {
+            temperature: 0.6,
+            ..QWEN_THINKING
+        });
+        ModelProfile {
+            family: Family::Qwen3,
+            label: if id == "qwen35" { "Qwen 3.5" } else { "Qwen 3" },
+            efforts: [
+                (
+                    "low",
+                    Effort {
+                        level: "off",
+                        budget: None,
+                    },
+                ),
+                (
+                    "medium",
+                    Effort {
+                        level: "high",
+                        budget: Some(1536),
+                    },
+                ),
+                (
+                    "high",
+                    Effort {
+                        level: "high",
+                        budget: Some(4096),
+                    },
+                ),
+                (
+                    "max",
+                    Effort {
+                        level: "high",
+                        budget: None,
+                    },
+                ),
+            ],
+            has_efforts: true,
+            chat_sampling: thinking,
+            agent_sampling: thinking,
+            max_output_tokens,
+            max_turns,
+            context: 16_384,
         }
     } else if has("inkling") {
         // Generation config: temperature 1, top-p 1, top-k 0, min-p 0, and
@@ -250,7 +437,7 @@ pub fn profile_for(model_id: &str) -> ModelProfile {
                 (
                     "low",
                     Effort {
-                        level: "low",
+                        level: "minimal",
                         budget: None,
                     },
                 ),
@@ -271,17 +458,60 @@ pub fn profile_for(model_id: &str) -> ModelProfile {
                 (
                     "max",
                     Effort {
-                        level: "high",
+                        level: "max",
                         budget: None,
                     },
                 ),
             ],
             has_efforts: true,
             chat_sampling: Some(sampling),
-            agent_sampling: Some(sampling),
-            max_output_tokens: 16_384,
-            max_turns: 40,
+            agent_sampling: Some(Sampling {
+                temperature: 0.6,
+                ..sampling
+            }),
+            max_output_tokens,
+            max_turns,
             context: 65_536,
+        }
+    } else if has("muse-glimmer") || has("museglimmer") {
+        let mut efforts = GENERIC_EFFORTS;
+        efforts[3].1.level = "xhigh";
+        let sampling = Sampling {
+            top_k: 64,
+            ..QWEN_THINKING
+        };
+        ModelProfile {
+            family: Family::Glimmer,
+            label: "Muse Glimmer 1.5",
+            efforts,
+            has_efforts: true,
+            chat_sampling: Some(sampling),
+            agent_sampling: Some(sampling),
+            max_output_tokens,
+            max_turns,
+            context: 65_536,
+        }
+    } else if has("minicpm5") {
+        let sampling = Sampling {
+            temperature: 0.7,
+            top_p: 0.85,
+            top_k: 0,
+            ..QWEN_THINKING
+        };
+        ModelProfile {
+            family: Family::MiniCpm,
+            label: "MiniCPM 5",
+            efforts: if id == "minicpm5-moe" {
+                profile_for("qwen3").efforts
+            } else {
+                GENERIC_EFFORTS
+            },
+            has_efforts: id == "minicpm5-moe",
+            chat_sampling: Some(sampling),
+            agent_sampling: Some(sampling),
+            max_output_tokens,
+            max_turns,
+            context: 32_768,
         }
     } else if has("gemma") {
         let sampling = Sampling {
@@ -294,12 +524,16 @@ pub fn profile_for(model_id: &str) -> ModelProfile {
         ModelProfile {
             family: Family::Gemma,
             label: "Gemma",
-            efforts: GENERIC_EFFORTS,
-            has_efforts: false,
+            efforts: if id == "gemma4" {
+                profile_for("qwen3").efforts
+            } else {
+                GENERIC_EFFORTS
+            },
+            has_efforts: id == "gemma4",
             chat_sampling: Some(sampling),
             agent_sampling: Some(sampling),
-            max_output_tokens: 8_192,
-            max_turns: 30,
+            max_output_tokens,
+            max_turns,
             context: 32_768,
         }
     } else {
@@ -310,8 +544,8 @@ pub fn profile_for(model_id: &str) -> ModelProfile {
             has_efforts: false,
             chat_sampling: None,
             agent_sampling: None,
-            max_output_tokens: 8_192,
-            max_turns: 30,
+            max_output_tokens,
+            max_turns,
             context: 16_384,
         }
     }
@@ -350,7 +584,94 @@ const GENERIC_EFFORTS: [(&str, Effort); 4] = [
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn draconitic_templates_choose_only_the_levels_they_accept() {
+        for (id, levels) in [
+            ("qwen35", ["off", "high", "high", "high"]),
+            ("qwen38", ["off", "low", "medium", "xhigh"]),
+        ] {
+            let profile = super::profile_for(id);
+            assert_eq!(profile.efforts.map(|(_, e)| e.level), levels);
+            assert_eq!(profile.context, 16_384);
+        }
+    }
+
     use super::*;
+
+    #[test]
+    fn frost_chat_profiles_use_publisher_sampling() {
+        for ext in ["gguf", "basalt"] {
+            let p = profile_for(&format!("Muse-Glimmer-1.5-30B-Unbound.{ext}"));
+            let mut body = Map::new();
+            p.apply(&mut body, false, Some("max"), &[]);
+            assert_eq!(body["top_k"], 64);
+            assert_eq!(body["chat_template_kwargs"]["reasoning_effort"], "xhigh");
+            assert!(!body.contains_key("reasoning_budget_tokens"));
+        }
+        let p = profile_for("MiniCPM5-15B-A2.5B-Unbound-Q4_K_M.gguf");
+        assert_eq!(p.chat_sampling.unwrap().top_p, 0.85);
+        assert!(!p.has_efforts);
+    }
+
+    #[test]
+    fn disabling_top_k_respects_the_selected_engine_after_overrides() {
+        for (native, expected) in [(false, Some(0)), (true, None)] {
+            for (default, explicit) in [(0, None), (20, Some(0)), (0, Some(40))] {
+                let mut body = json!({"top_k":default,"top_p":0.95});
+                LocalTuning {
+                    top_k: explicit,
+                    ..Default::default()
+                }
+                .apply(&mut body, native);
+                let wanted = if explicit == Some(40) {
+                    Some(40)
+                } else {
+                    expected
+                };
+                assert_eq!(body.get("top_k").and_then(Value::as_u64), wanted);
+                assert_eq!(body["top_p"], 0.95);
+            }
+        }
+    }
+
+    #[test]
+    fn sampling_preview_tracks_reasoning_and_agent_settings() {
+        let p = profile_for("qwen38");
+        assert_eq!(p.sampling(false, Some("low")).unwrap().temperature, 0.7);
+        assert_eq!(p.sampling(true, Some("low")).unwrap().temperature, 0.2);
+        assert_eq!(p.sampling(true, Some("max")).unwrap().temperature, 0.6);
+        assert!(profile_for("nemochonk").sampling(true, None).is_none());
+        for name in [
+            "qwen38",
+            "muse-glimmer",
+            "inkling2_loop",
+            "gemma4",
+            "minicpm5_moe",
+            "qwen4",
+            "nemochonk",
+        ] {
+            let p = profile_for(name);
+            for (id, _) in p.efforts {
+                for tools in [true, false] {
+                    let s = p.sampling(tools, Some(id));
+                    let mut body = Map::new();
+                    p.apply(&mut body, tools, Some(id), &[]);
+                    assert_eq!(
+                        body.get("temperature").and_then(Value::as_f64),
+                        s.map(|x| x.temperature)
+                    );
+                    assert_eq!(
+                        body.get("top_k").and_then(Value::as_i64),
+                        s.map(|x| x.top_k)
+                    );
+                    assert_eq!(
+                        body.get("top_p").and_then(Value::as_f64),
+                        s.map(|x| x.top_p)
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn families_follow_the_model_name() {
@@ -375,6 +696,9 @@ mod tests {
         let qwen4 = ["xhigh", "high", "low", "off"].map(String::from);
         assert_eq!(pick_level("medium", &qwen4).as_deref(), Some("low"));
         assert_eq!(pick_level("high", &[]).as_deref(), Some("high"));
+        let basalt = ["max", "none"].map(String::from);
+        assert_eq!(pick_level("off", &basalt).as_deref(), Some("none"));
+        assert_eq!(pick_level("high", &basalt).as_deref(), Some("max"));
     }
 
     #[test]
@@ -391,7 +715,37 @@ mod tests {
         let mut body = Map::new();
         profile_for("Inkling-2-Mini").apply(&mut body, true, Some("max"), &[]);
         assert!(!body.contains_key("reasoning_budget_tokens"));
-        assert_eq!(body["reasoning_effort"], json!("high"));
+        assert_eq!(body["reasoning_effort"], json!("max"));
+        assert_eq!(body["temperature"], json!(0.6));
+        profile_for("Inkling-2-Mini").apply(&mut body, false, Some("max"), &[]);
         assert_eq!(body["temperature"], json!(1.0));
+        assert_eq!(body["reasoning_effort"], "max");
+        for (levels, expected) in [
+            (vec!["high", "max"], "max"),
+            (vec!["high", "xhigh"], "xhigh"),
+            (vec!["high", "medium"], "high"),
+        ] {
+            let levels = levels.into_iter().map(String::from).collect::<Vec<_>>();
+            profile_for("inkling2").apply(&mut body, false, Some("max"), &levels);
+            assert_eq!(body["reasoning_effort"], expected);
+        }
+        assert!(!body.contains_key("reasoning_budget_tokens"));
+    }
+
+    #[test]
+    fn dense_qwen_uses_the_binary_thinking_contract() {
+        let q = profile_for("Qwen3-8B-Q4_K_M");
+        let levels = ["off", "high"].map(String::from);
+        let mut body = Map::new();
+        q.apply(&mut body, true, Some("low"), &levels);
+        assert_eq!(body["reasoning_effort"], "off");
+        assert_eq!(body["temperature"], 0.2);
+        q.apply(&mut body, false, Some("low"), &levels);
+        assert_eq!(body["temperature"], 0.7);
+        assert!(!body.contains_key("reasoning_budget_tokens"));
+        q.apply(&mut body, true, None, &levels);
+        assert_eq!(body["reasoning_effort"], "high");
+        assert_eq!(body["temperature"], 0.6);
+        assert_eq!(body["reasoning_budget_tokens"], 1536);
     }
 }
