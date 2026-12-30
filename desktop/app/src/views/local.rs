@@ -194,7 +194,6 @@ fn first_steps(models: &[ModelInfo]) -> Vec<Element<Msg>> {
             ]
             .gap(S1)
             .fill_width()
-            .into()
         })
         .collect()
 }
