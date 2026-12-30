@@ -592,6 +592,36 @@ pub fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/"))
 }
 
+/// The real path. Windows answers in its `\\?\` form, which other programs
+/// may not take.
+pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
+    let real = std::fs::canonicalize(path)?;
+    #[cfg(windows)]
+    if let Some(plain) = real
+        .to_str()
+        .and_then(|s| s.strip_prefix(r"\\?\"))
+        .filter(|s| s.as_bytes().get(1) == Some(&b':'))
+    {
+        return Ok(plain.into());
+    }
+    Ok(real)
+}
+
+/// The shell for commands. On Windows it comes with Git; the `bash.exe` in the
+/// system folder starts a Linux machine instead.
+pub fn bash() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return Some("bash".into());
+    }
+    let installed = std::env::var_os("ProgramFiles")
+        .map(|dir| PathBuf::from(dir).join("Git").join("bin").join("bash.exe"))
+        .filter(|path| path.is_file());
+    installed.or_else(|| {
+        let system = std::env::var_os("SystemRoot").map(PathBuf::from);
+        which("bash").filter(|path| system.is_none_or(|dir| !path.starts_with(dir)))
+    })
+}
+
 pub fn which(program: &str) -> Option<PathBuf> {
     let program = format!("{program}{}", std::env::consts::EXE_SUFFIX);
     std::env::var_os("PATH").and_then(|paths| {
@@ -739,6 +769,9 @@ mod tests {
         assert!(!ok.error, "{}", ok.text);
         let read = ws.run("read_file", &json!({"path": path}), &cancel).await;
         assert!(read.text.starts_with("1\t1"), "{}", read.text);
+        if !super::sandbox::available() {
+            return;
+        }
         let out = ws
             .run(
                 "bash",

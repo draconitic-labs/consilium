@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
+use super::super::canonical;
 use super::{check, regular, same_version, Files, View};
 
 const EDIT_BYTES: usize = 16 * 1024 * 1024;
@@ -32,7 +33,7 @@ fn destination(path: &Path, host: bool) -> io::Result<PathBuf> {
         missing.push(parent.file_name().ok_or_else(invalid)?);
         parent = parent.parent().ok_or_else(invalid)?;
     }
-    let mut target = parent.canonicalize()?;
+    let mut target = canonical(parent)?;
     for name in missing.into_iter().rev() {
         target.push(name);
     }
@@ -227,7 +228,7 @@ fn publish(
     let parent = path.parent().expect("resolved file path");
     check(cancel)?;
     fs::create_dir_all(parent)?;
-    if parent.canonicalize()? != parent {
+    if canonical(parent)? != parent {
         return Err(io::Error::other(STALE));
     }
     let tmp = parent.join(format!(
@@ -267,7 +268,7 @@ fn publish(
             file.write_all(chunk)?;
         }
         file.sync_all()?;
-        if parent.canonicalize()? != parent
+        if canonical(parent)? != parent
             || !same_version(&file.metadata()?, &fs::symlink_metadata(&tmp)?)
         {
             return Err(io::Error::other(STALE));

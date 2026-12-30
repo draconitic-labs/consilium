@@ -31,7 +31,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
-use super::tools::{home, which};
+use super::tools::{canonical, home, which};
 use super::{AccessMode, AccessSettings};
 
 /// Keys and sign-in data, relative to the home folder. Most sit in the
@@ -119,6 +119,25 @@ const SYSTEM_HIDDEN: [&str; 5] = ["/proc", "/dev", "/run", "/tmp", "/var/tmp"];
 const SCAN_DEPTH: usize = 3;
 const SCAN_LIMIT: usize = 20_000;
 
+/// What Windows programs need to start and to find their folders.
+const WINDOWS_ENV: [&str; 15] = [
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "USERNAME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PROCESSOR_ARCHITECTURE",
+];
+
 /// Environment variables a sandboxed command keeps. Everything else, the
 /// cloud API keys Consilium loaded among them, is left out.
 const KEPT_ENV: [&str; 16] = [
@@ -169,7 +188,7 @@ fn flag(name: &str) -> bool {
 }
 
 fn resolved(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| normalize(path))
+    canonical(path).unwrap_or_else(|_| normalize(path))
 }
 
 /// `.` and `..` taken out without touching the disk.
@@ -196,7 +215,7 @@ fn real_location(path: &Path) -> Result<PathBuf, String> {
     let mut existing = path;
     let mut rest = Vec::new();
     loop {
-        if let Ok(real) = std::fs::canonicalize(existing) {
+        if let Ok(real) = canonical(existing) {
             return Ok(rest.iter().rev().fold(real, |acc, part| acc.join(part)));
         }
         match (existing.parent(), existing.file_name()) {
@@ -251,7 +270,7 @@ fn selected_dir(dir: &Path, host: bool) -> Result<PathBuf, String> {
     if !dir.is_absolute() || !dir.is_dir() {
         return Err(missing());
     }
-    let dir = dir.canonicalize().map_err(|_| missing())?;
+    let dir = canonical(dir).map_err(|_| missing())?;
     if !host
         && (resolved(&home()).starts_with(&dir)
             || ["/tmp", "/var/tmp", "/run", "/run/media", "/mnt", "/media"]
@@ -615,8 +634,13 @@ impl Policy {
         };
         command.args(args).env_clear();
         for (key, value) in std::env::vars_os() {
-            let name = key.to_string_lossy();
+            let mut name = key.to_string_lossy();
+            if cfg!(windows) {
+                // Windows spells it `Path`, and ignores case.
+                name = name.to_uppercase().into();
+            }
             if KEPT_ENV.contains(&name.as_ref())
+                || cfg!(windows) && WINDOWS_ENV.contains(&name.as_ref())
                 || name.starts_with("LC_")
                 || self.mode.host()
                     && matches!(

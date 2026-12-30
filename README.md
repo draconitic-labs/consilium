@@ -56,7 +56,7 @@ Start Consilium. The first screen shows what it found.
 - **You have GGUF files.** Consilium looks in `~/models` and in the folders of LM Studio, Ollama, Jan, llama.cpp and Hugging Face. With `llama-server` on your `PATH`, your first message starts it on a free port. It stops when you close the window. [Basalt](https://github.com/jesdga95/basalt) packs work the same way when `basalt` is installed.
 - **Nothing yet.** Install [Ollama](https://ollama.com), run `ollama pull qwen3:8b` and Consilium lists it within ten seconds.
 
-The line under a local answer gives the model, tokens in and out, and tokens per second. **Show Context** shows how full the window is.
+While a local model answers, its speed is shown beside it. **Details** on a finished answer gives the tokens read and written, tokens per second, and how long the first word took. **Context** shows how full the window is.
 
 On Linux with systemd, a server that Consilium starts may use up to 80% of the memory, so a model that is too large ends the server and not your session. Its log is in `~/.cache/consilium`.
 
@@ -94,9 +94,9 @@ A new chat starts with tools off. Open **Access** under the composer to change t
 | PC Review | Everything your user can do, each step after you approve it. Only for servers Consilium started |
 | Full PC | The same without asking |
 
-In the workspace modes on Linux, commands run inside [Bubblewrap](https://github.com/containers/bubblewrap): no network, and nothing of your home folder but the workspace, your toolchains and folders you add. Where Bubblewrap isn't available (Windows, macOS, some containers), the file tools work and commands are refused. Existing `.git` folders, `.env` files, private keys and sign-ins stay out of reach of the file tools.
+In the workspace modes on Linux, commands run inside [Bubblewrap](https://github.com/containers/bubblewrap): no network, and nothing of your home folder but the workspace, your toolchains and folders you add. Where Bubblewrap isn't available (Windows, macOS, some containers), the model can list, read and edit files, and commands and searches are refused. The PC modes run commands without a sandbox. On Windows they need [Git for Windows](https://git-scm.com/downloads/win), which brings `bash`. Existing `.git` folders, `.env` files, private keys and sign-ins stay out of reach of the file tools.
 
-`CONSILIUM_LOCAL_NETWORK=1` lets sandboxed commands use the network. `CONSILIUM_LOCAL_UNSANDBOXED=1` runs them without a sandbox. Use either only for work you trust.
+`CONSILIUM_LOCAL_NETWORK=1` lets sandboxed commands use the network.
 
 ## Use other services
 

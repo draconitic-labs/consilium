@@ -198,7 +198,10 @@ pub(super) async fn bash(
             cwd.display()
         ));
     }
-    let mut shell = match policy.command("bash", &[], cwd, true) {
+    let Some(program) = super::bash() else {
+        return ToolOutcome::err("Commands need Git for Windows, which brings bash.");
+    };
+    let mut shell = match policy.command(&program.to_string_lossy(), &[], cwd, true) {
         Ok(c) => c,
         Err(reason) => return ToolOutcome::err(reason),
     };
@@ -255,7 +258,7 @@ pub(super) async fn search(
         }
     };
     if !sandbox::available()
-        && !policy.in_workspace(&path.canonicalize().unwrap_or_else(|_| path.to_owned()))
+        && !policy.in_workspace(&super::canonical(path).unwrap_or_else(|_| path.to_owned()))
     {
         return ToolOutcome::err("Search without a sandbox is limited to the local workspace.");
     }
@@ -378,7 +381,7 @@ mod tests {
 
     #[tokio::test]
     async fn local_commands_leave_provider_configuration_in_the_parent() {
-        let mut cmd = Command::new("bash");
+        let mut cmd = Command::new(super::super::bash().unwrap());
         cmd.env("XAI_API_KEY", "fixture")
             .env("CONSILIUM_LOCAL_INSTRUCTIONS", "fixture")
             .env("WORKSPACE_SETTING", "available")
@@ -416,6 +419,9 @@ mod tests {
 
     #[tokio::test]
     async fn bash_reports_pipeline_failures_and_never_spills() {
+        if !sandbox::available() {
+            return;
+        }
         let dir = Fixture::new();
         let cancel = CancellationToken::new();
         for _ in 0..2 {
@@ -439,6 +445,9 @@ mod tests {
 
     #[tokio::test]
     async fn search_reports_only_bounded_results_and_distinguishes_errors() {
+        if !sandbox::available() {
+            return;
+        }
         let dir = Fixture::new();
         let cancel = CancellationToken::new();
         let file = dir.0.join("-needle.rs");

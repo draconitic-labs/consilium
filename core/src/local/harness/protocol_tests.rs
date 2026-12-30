@@ -606,6 +606,9 @@ async fn stop_during_preview_preserves_first_result_and_skips_next_dispatch() {
 
 #[tokio::test]
 async fn successful_shell_effects_survive_unrelated_shell_calls() {
+    if !crate::local::sandbox::available() {
+        return;
+    }
     let dir = Scratch::new();
     let (ui, _rx) = ui();
     let mut signatures = Vec::new();
@@ -645,6 +648,9 @@ async fn successful_shell_effects_survive_unrelated_shell_calls() {
 
 #[tokio::test]
 async fn a_failed_check_can_run_again_after_a_change_in_the_next_batch() {
+    if !crate::local::sandbox::available() {
+        return;
+    }
     let dir = Scratch::new();
     let (ui, _rx) = ui();
     let mut signatures = Vec::new();

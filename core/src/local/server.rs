@@ -30,7 +30,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use super::profile::profile_for;
-use super::tools::{home, which};
+use super::tools::{canonical, home, which};
 use super::LocalActivity;
 
 /// Ports checked for a server started by hand, with the programs that use
@@ -798,7 +798,7 @@ fn scan_model_files(dirs: Vec<PathBuf>, formats: &[String]) -> Vec<(PathBuf, u64
     let mut visited = HashSet::new();
     let mut stack: Vec<_> = dirs
         .into_iter()
-        .filter_map(|d| d.canonicalize().ok())
+        .filter_map(|d| canonical(&d).ok())
         .map(|d| (d, 0))
         .collect();
     while let Some((dir, depth)) = stack.pop() {
@@ -841,7 +841,7 @@ fn scan_model_files(dirs: Vec<PathBuf>, formats: &[String]) -> Vec<(PathBuf, u64
     // Multiple tags can reference one blob. Two different files may have
     // the same name and byte count, so retain their distinct selectable IDs.
     let mut seen = HashSet::new();
-    found.retain(|(path, _, _)| seen.insert(path.canonicalize().unwrap_or_else(|_| path.clone())));
+    found.retain(|(path, _, _)| seen.insert(canonical(path).unwrap_or_else(|_| path.clone())));
     found
 }
 
@@ -1379,7 +1379,7 @@ async fn launch(
     let port = free_port();
     let command = engine.argv(model_path, port);
     let program = PathBuf::from(&command[0]);
-    let program = std::fs::canonicalize(&program).unwrap_or(program);
+    let program = canonical(&program).unwrap_or(program);
     let log_path = state_dir().join(format!("engine-{port}.log"));
     std::fs::create_dir_all(state_dir()).map_err(|e| e.to_string())?;
     let log = std::fs::File::create(&log_path)
@@ -2010,6 +2010,7 @@ mod tests {
         use std::fs::{self, File};
         let root = std::env::temp_dir().join(format!("consilium-models-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
+        let root = canonical(&root).unwrap();
         let dir = root.join("Data Disk/AI/Models/Draconitic/test/quant");
         fs::create_dir_all(&dir).unwrap();
         let write = |path: &Path| {
@@ -2077,6 +2078,8 @@ mod tests {
     fn ollama_requires_a_complete_blob_and_its_actual_architecture() {
         use super::gguf_test::fixture;
         let root = std::env::temp_dir().join(format!("consilium-tags-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let root = canonical(&root).unwrap();
         let blobs = root.join("custom-store/blobs");
         let tags = root.join("custom-store/manifests/registry.ollama.ai/library/qwen3");
         fs::create_dir_all(&blobs).unwrap();

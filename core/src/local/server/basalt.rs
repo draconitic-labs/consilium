@@ -1,7 +1,7 @@
 //! Single-file Basalt v2 and v3 containers are self-describing. Read only the section table and
 //! checked JSON metadata. The server validates the tensors at load.
 use super::{
-    executable, file_name,
+    canonical, executable, file_name,
     gguf::{stamp, Stamp},
     home, Engine,
 };
@@ -209,8 +209,7 @@ pub(super) fn engine(path: &Path) -> Result<Engine, String> {
         );
     }
     // An archive that lists its models says which packs it was built for.
-    let models = binary
-        .canonicalize()
+    let models = canonical(&binary)
         .ok()
         .and_then(|p| std::fs::read_to_string(p.parent()?.join("../models.inc")).ok());
     if models.is_some_and(|m| {
