@@ -7,7 +7,7 @@ version: ${VERSION}
 section: utils
 maintainer: Draconitic Labs <support@draconitic.com>
 vendor: Draconitic Labs
-homepage: https://ai.draconitic.com/consilium
+homepage: https://draconitic.com/consilium/
 license: Apache-2.0
 description: |
   Chat with models on this computer and with other AI tools
@@ -20,6 +20,7 @@ recommends:
   - bubblewrap
 contents:
   - src: ${BIN}
+    expand: true
     dst: /usr/bin/consilium
     file_info: { mode: 0755 }
   - src: packaging/linux/com.flintglade.consilium.desktop

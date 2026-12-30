@@ -18,7 +18,7 @@
   <provides>
     <binary>consilium</binary>
   </provides>
-  <url type="homepage">https://ai.draconitic.com/consilium</url>
+  <url type="homepage">https://draconitic.com/consilium/</url>
   <url type="vcs-browser">https://github.com/draconitic-labs/consilium</url>
   <url type="bugtracker">https://github.com/draconitic-labs/consilium/issues</url>
   <url type="donation">https://www.patreon.com/c/zach457</url>

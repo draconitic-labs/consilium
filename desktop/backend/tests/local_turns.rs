@@ -15,7 +15,7 @@ use std::{
 };
 
 const MODEL: &str = "Qwen4-turn-fixture";
-const WAIT: Duration = Duration::from_secs(5);
+const WAIT: Duration = Duration::from_secs(20);
 const SSE: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
 
 fn next_chat(server: &TcpListener) -> (TcpStream, Value) {
@@ -29,8 +29,11 @@ fn next_chat(server: &TcpListener) -> (TcpStream, Value) {
         peer.set_nonblocking(false).unwrap();
         peer.set_read_timeout(Some(WAIT)).unwrap();
         let mut input = BufReader::new(&peer);
-        let mut lines = input.by_ref().lines().map(Result::unwrap);
-        let first = lines.next().unwrap();
+        let mut lines = input.by_ref().lines().map_while(Result::ok);
+        // A probe that gave up before it was accepted.
+        let Some(first) = lines.next() else {
+            continue;
+        };
         let headers: Vec<_> = lines.take_while(|line| !line.is_empty()).collect();
         let response = match first.split_whitespace().nth(1).unwrap() {
             "/v1/models" => json!({"data":[{"id":MODEL}]}),

@@ -23,7 +23,7 @@ cargo metadata --locked --no-deps --format-version 1 |
     .version == $version and
     .license == "Apache-2.0" and
     .authors == ["Draconitic Labs <support@draconitic.com>"] and
-    .homepage == "https://ai.draconitic.com/consilium" and
+    .homepage == "https://draconitic.com/consilium/" and
     .repository == "https://github.com/draconitic-labs/consilium")' >/dev/null ||
   fail "a crate's version or publisher details differ"
 

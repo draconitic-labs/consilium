@@ -7,7 +7,7 @@ license = "Apache-2.0"
 authors = ["Draconitic Labs <support@draconitic.com>"]
 description = "Consilium's desktop window, native Rust on wisp"
 publish = false
-homepage = "https://ai.draconitic.com/consilium"
+homepage = "https://draconitic.com/consilium/"
 repository = "https://github.com/draconitic-labs/consilium"
 
 [[bin]]

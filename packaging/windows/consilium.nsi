@@ -58,7 +58,7 @@ Section
   WriteRegStr HKCU "${UNINST}" InstallLocation "$INSTDIR"
   WriteRegStr HKCU "${UNINST}" UninstallString '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "${UNINST}" QuietUninstallString '"$INSTDIR\uninstall.exe" /S'
-  WriteRegStr HKCU "${UNINST}" URLInfoAbout "https://ai.draconitic.com/consilium"
+  WriteRegStr HKCU "${UNINST}" URLInfoAbout "https://draconitic.com/consilium/"
   WriteRegDWORD HKCU "${UNINST}" NoModify 1
   WriteRegDWORD HKCU "${UNINST}" NoRepair 1
   SectionGetSize 0 $0

@@ -38,4 +38,4 @@ Changed or gone: the Windows MSI (use the setup program, and uninstall the MSI f
 - Keep terminal rendering responsive for long Unicode combining sequences.
 - Patch rustls, update lru/chacha20, and harden dependency and release workflows.
 - Clear later RustSec advisories by updating rustls, rustls-webpki and quinn-proto, and update Tauri to 2.12.
-- Name Draconitic Labs as publisher, with the project page at https://ai.draconitic.com/consilium. The application ID `com.flintglade.consilium` and the Windows `Flintglade\Consilium` data folders are unchanged.
+- Name Draconitic Labs as publisher, with the project page at https://draconitic.com/consilium/. The application ID `com.flintglade.consilium` and the Windows `Flintglade\Consilium` data folders are unchanged.

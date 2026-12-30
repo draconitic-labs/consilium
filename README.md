@@ -40,8 +40,8 @@ Or take a file from the [latest release](https://github.com/draconitic-labs/cons
 | System | File |
 | --- | --- |
 | Debian, Ubuntu | `consilium_<version>_amd64.deb` or `arm64` |
-| Fedora, openSUSE | `consilium-<version>.x86_64.rpm` or `aarch64` |
-| Arch | `consilium-<version>-x86_64.pkg.tar.zst` |
+| Fedora, openSUSE | `consilium-<version>-1.x86_64.rpm` or `aarch64` |
+| Arch | `consilium-<version>-1-x86_64.pkg.tar.zst` |
 | Any Linux | `consilium-<version>-x86_64.AppImage`, also on [AppImageHub](https://appimage.github.io/Consilium/), or the `.tar.gz` |
 | Windows 10 and 11 | `Consilium_<version>_x64-setup.exe`, or the portable zip |
 | macOS 11 and later | `consilium-<version>-macos-arm64.tar.gz` or `x86_64` |

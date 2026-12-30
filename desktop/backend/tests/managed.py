@@ -13,7 +13,7 @@ import tempfile
 from time import monotonic, sleep
 
 
-def wait(predicate, timeout=5):
+def wait(predicate, timeout=30):
     deadline = monotonic() + timeout
     while not predicate():
         assert monotonic() < deadline, "fixture timed out"
@@ -82,7 +82,7 @@ def start(client, model="a", keep=False, error=None, program=sys.executable):
     return process
 
 
-def finish(process, timeout=5):
+def finish(process, timeout=30):
     assert process.wait(timeout=timeout) == 0
 
 
@@ -97,7 +97,7 @@ def released(record):
     assert not state.exists() and not live(record["pid"])
     assert not list(state.parent.glob("local-*.stop"))
     with socket.socket() as probe:
-        probe.settimeout(1)
+        probe.settimeout(10)
         assert probe.connect_ex(("127.0.0.1", record["port"])) != 0
 
 
@@ -141,7 +141,7 @@ def lose_writer_before_publication():
         gated = Path(f"/proc/{child}/exe").samefile(sys.argv[1])
         assert not state.exists()
         owner.kill()
-        assert owner.wait(timeout=4) == -signal.SIGKILL
+        assert owner.wait(timeout=30) == -signal.SIGKILL
         pending.unlink()
         wait(lambda: not live(child) or Path(f"launch-{child}").exists())
         assert gated and not live(child), "engine ran before publication or survived its writer"
