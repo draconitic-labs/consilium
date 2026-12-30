@@ -25,6 +25,10 @@ fn main() {
     // The Gemini sign-in re-runs this binary as a helper; that run ends here.
     consilium_backend::run_helper_if_requested();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--version") {
+        println!("consilium {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     if let Some(i) = args.iter().position(|a| a == "--shots") {
         let dir = args
             .get(i + 1)

@@ -12,3 +12,4 @@
 .env.*
 !.env.example
 /desktop/src-tauri/gen
+/manifests/

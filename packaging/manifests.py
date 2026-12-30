@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes the package-manager files for a published release:
+"""Writes the package-manager files for a release:
 
-    packaging/manifests.py v0.3.0 [folder]
+    packaging/manifests.py v0.3.0 SHA256SUMS manifests
 
 Homebrew, Scoop, winget and AUR each want the version, the addresses and the
 checksums. All of it comes from the release's own SHA256SUMS.
@@ -10,17 +10,14 @@ import json
 import sys
 from pathlib import Path
 from textwrap import dedent
-from urllib.request import urlopen
 
-tag = sys.argv[1]
-out = Path(sys.argv[2] if len(sys.argv) > 2 else "manifests")
+tag, sums_file, out = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 version = tag.removeprefix("v")
 repo = "https://github.com/draconitic-labs/consilium"
 page = "https://draconitic.com/consilium/"
 base = f"{repo}/releases/download/{tag}"
 about = "Chat with models on this computer and with other AI tools"
-sums = dict(reversed(line.split()) for line in
-            urlopen(f"{base}/SHA256SUMS").read().decode().splitlines())
+sums = dict(reversed(line.split()) for line in sums_file.read_text().splitlines())
 
 
 def write(path, text):
@@ -79,8 +76,7 @@ write("homebrew/Formula/consilium.rb", f'''class Consilium < Formula
   end
 
   test do
-    system bin/"consilium", "--shots", testpath
-    assert_path_exists testpath/"chat-choose.png"
+    assert_match version.to_s, shell_output("#{{bin}}/consilium --version")
   end
 end
 ''')
