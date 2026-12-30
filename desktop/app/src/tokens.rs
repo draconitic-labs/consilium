@@ -41,7 +41,7 @@
 //! meaning nothing) heads a conversation and an agent's feed with its state
 //! in words beside it.
 //! Faces: Michroma, a wide display face, for the name and the small capital
-//! labels that name a region; the system sans (Inter) for everything read;
+//! labels that name a region; Inter for everything read;
 //! the system mono for code, paths and the terminal. Sizes 11 (labels), 12,
 //! 13, 15, 18 and 28 (the name on an empty chat); 15 is reading size, 13 the
 //! controls.
@@ -86,11 +86,13 @@ pub const ATTENTION: Color = Color::hex(0xffb86b);
 /// Did not happen.
 pub const WRONG: Color = Color::hex(0xf68482);
 
-// Faces. The display face is registered when the window first lays out
-// (see `widgets::faces`); it is the first family added after wisp's own
-// sans and mono, so its id is fixed.
+// Faces, registered when the window first lays out (see `widgets::faces`).
+// The display face is the first family added after wisp's own sans and
+// mono, so its id is fixed. Inter takes the place of the system's sans.
 pub const DISPLAY: wisp::text::FamilyId = wisp::text::FamilyId(2);
 pub const DISPLAY_FONT: &[u8] = include_bytes!("../fonts/Michroma-Regular.ttf");
+pub const TEXT_FONT: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
+pub const TEXT_FONT_STRONG: &[u8] = include_bytes!("../fonts/Inter-SemiBold.ttf");
 
 // Type scale.
 /// Michroma capitals that name a region.

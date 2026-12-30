@@ -185,4 +185,4 @@ cargo run --locked --release -p consilium-app
 
 Every feature is free and stays free. [Patreon](https://www.patreon.com/c/zach457) pays for the work on it.
 
-[Draconitic Labs](https://draconitic.com/) publishes Consilium under the [Apache License 2.0](LICENSE). [Third-party notices](THIRD_PARTY_NOTICES.txt) cover its dependencies and the Michroma typeface. Models have licences of their own.
+[Draconitic Labs](https://draconitic.com/) publishes Consilium under the [Apache License 2.0](LICENSE). [Third-party notices](THIRD_PARTY_NOTICES.txt) cover its dependencies and the Inter and Michroma typefaces. Models have licences of their own.
