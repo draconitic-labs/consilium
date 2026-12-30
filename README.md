@@ -6,7 +6,7 @@
 
 A desktop app for the language models on your computer. Consilium lists what Ollama, LM Studio, llama.cpp, vLLM, Jan and KoboldCpp are serving, and starts `llama-server` itself for a GGUF file you pick. Claude Code, Codex, Gemini and Grok work beside them through their own command-line tools.
 
-It is one native program of about 17 MB for Linux, Windows and macOS. There is no browser engine inside, no account and no telemetry.
+It is one native program of about 18 MB for Linux, Windows and macOS. There is no browser engine inside, no account and no telemetry.
 
 <p align="center">
   <img src="docs/consilium-0.3.0.webp" width="960" alt="Consilium's first screen, offering models from Ollama, LM Studio and a GGUF file">

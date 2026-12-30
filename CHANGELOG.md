@@ -4,7 +4,7 @@
 
 Consilium is now one native program. The earlier versions were a web page in a frame.
 
-- One 17 MB file with no browser engine inside. It needs no WebView2 on Windows and no WebKitGTK or GTK on Linux.
+- One 18 MB file with no browser engine inside. It needs no WebView2 on Windows and no WebKitGTK or GTK on Linux.
 - First builds for macOS and for Linux on ARM.
 - **Local agent** lists what Ollama, LM Studio, llama.cpp, vLLM, Jan, KoboldCpp, GPT4All and text-generation-webui are serving, by name. No address or model ID to type in.
 - It finds GGUF files in `~/models` and in the folders of LM Studio, Ollama, Jan, llama.cpp and Hugging Face, and starts `llama-server` for the one you pick. [Basalt](https://github.com/jesdga95/basalt) packs work the same way.
