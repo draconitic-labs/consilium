@@ -934,7 +934,6 @@ fn run_gemini_login_helper(antigravity: &Path) -> Result<(), String> {
     let script = find_binary("script", &[])
         .ok_or_else(|| "the `script` pseudo-terminal utility is not installed".to_string())?;
     let browser = preferred_browser_override();
-    let command = shell_quote(&antigravity.display().to_string());
 
     println!("CONSILIUM Gemini sign-in");
     println!(
@@ -943,7 +942,12 @@ fn run_gemini_login_helper(antigravity: &Path) -> Result<(), String> {
     println!("Complete sign-in there, then paste the code here if requested.\n");
 
     let mut login = Command::new(script);
-    login.args(["-qefc", &command, "/dev/null"]);
+    if cfg!(target_os = "macos") {
+        login.args(["-q", "/dev/null"]).arg(antigravity);
+    } else {
+        let command = shell_quote(&antigravity.display().to_string());
+        login.args(["-qefc", &command, "/dev/null"]);
+    }
     if let Some(browser) = browser {
         login.env("BROWSER", browser);
     }
@@ -1068,6 +1072,22 @@ fn spawn_terminal(
         )
     );
 
+    #[cfg(target_os = "macos")]
+    {
+        // Terminal runs a `.command` file when it's opened.
+        use std::os::unix::fs::PermissionsExt;
+        let file = std::env::temp_dir().join(format!("{title}.command"));
+        std::fs::write(&file, format!("#!/bin/bash -l\n{script}\n"))
+            .and_then(|()| std::fs::set_permissions(&file, PermissionsExt::from_mode(0o700)))
+            .and_then(|()| Command::new("open").arg(&file).spawn().map(drop))
+            .map_err(|error| format!("Terminal could not be opened: {error}"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    open_terminal(title, cwd, &script)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_terminal(title: &str, cwd: &Path, script: &str) -> Result<(), String> {
     let mut candidates: Vec<(PathBuf, Vec<String>)> = Vec::new();
     for terminal in [
         "alacritty",
@@ -1082,7 +1102,7 @@ fn spawn_terminal(
     ] {
         if let (Some(bin), Some(args)) = (
             find_binary(terminal, &[]),
-            terminal_launch_args(terminal, title, cwd, &script),
+            terminal_launch_args(terminal, title, cwd, script),
         ) {
             candidates.push((bin, args));
         }

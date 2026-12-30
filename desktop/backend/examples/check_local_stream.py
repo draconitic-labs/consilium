@@ -97,12 +97,13 @@ with TemporaryDirectory() as home, ThreadingHTTPServer(("127.0.0.1", 0), Peer) a
         print(json.dumps(observed, ensure_ascii=False, indent=2))
         assert observed["unicode"] == dict(finished=True, error=False, answer=answer)
         assert observed["window"] == observed["unicode"]
-        assert observed["auto"] == observed["unicode"]  # Skip 503, even with a model list.
+        # A served model is used when it is chosen, never by default.
+        assert observed["auto"] == dict(finished=False, error=True, answer="")
         assert all(r["reasoning_budget_tokens"] + 2 <= r["max_tokens"] < 8192 for r in requests)
         assert observed["finish-only"] == dict(finished=True, error=False, answer="partial")
         for mode in ("truncated", "malformed", "worker-error"):
             assert observed[mode]["error"] and not observed[mode]["finished"]
-        assert len(requests) == len(observed)
+        assert len(requests) == len(observed) - 1
         assert all(r["model"] == model and r["stream"] and r["stream_options"]["include_usage"]
                    for r in requests)
         assert not (Path(home) / ".cache/consilium/local-server.json").exists()
