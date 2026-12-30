@@ -22,7 +22,7 @@ reviewed hashes in packaging/bundled-assets.json.
 This generated file records upstream terms and notices; it does not replace
 the upstream license terms or make a legal conclusion about them.
 
-Cargo.lock SHA-256: e90344a5af9c7872c7da746ca2057ed19dda94ce20baed2b28d8e8a968cea73e
+Cargo.lock SHA-256: 91ba358638520cddb0f21ec4a340e27788b79a506f46b87c0c7f240c0a8988e7
 Complete locked third-party inventory: 337 packages
 Native release-target dependency set: 150 packages
 Included release-target materials: 265 files
@@ -2588,7 +2588,7 @@ Source archive: https://crates.io/api/v1/crates/windows_x86_64_msvc/0.52.6/downl
 
 Package: wisp 0.1.0
 Declared license: MIT
-Cargo source: git+https://github.com/draconitic-labs/wisp?rev=69fef42#69fef42b96619c67623c00b51a6591c11ae73788
+Cargo source: git+https://github.com/draconitic-labs/wisp?rev=88beb675#88beb67553e124b6cecd316577b1b043cd5c7fb0
 
 Package: wit-bindgen 0.57.1
 Declared license: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
@@ -28287,7 +28287,7 @@ SHA-256: c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383
 
 Package: wisp 0.1.0
 Declared license: MIT
-Cargo source: git+https://github.com/draconitic-labs/wisp?rev=69fef42#69fef42b96619c67623c00b51a6591c11ae73788
+Cargo source: git+https://github.com/draconitic-labs/wisp?rev=88beb675#88beb67553e124b6cecd316577b1b043cd5c7fb0
 
 Material: LICENSE
 Material origin: locked Cargo source archive path: LICENSE

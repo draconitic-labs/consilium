@@ -3176,7 +3176,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "wisp"
 version = "0.1.0"
-source = "git+https://github.com/draconitic-labs/wisp?rev=69fef42#69fef42b96619c67623c00b51a6591c11ae73788"
+source = "git+https://github.com/draconitic-labs/wisp?rev=88beb675#88beb67553e124b6cecd316577b1b043cd5c7fb0"
 
 [[package]]
 name = "wit-bindgen"

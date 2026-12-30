@@ -17,7 +17,7 @@ path = "src/main.rs"
 [dependencies]
 # wisp, a native window toolkit in plain Rust with no dependencies of its own,
 # pinned to a reviewed commit.
-wisp = { git = "https://github.com/draconitic-labs/wisp", rev = "69fef42" }
+wisp = { git = "https://github.com/draconitic-labs/wisp", rev = "88beb675" }
 consilium-backend = { path = "../backend" }
 consilium-field = { path = "../field" }
 latex-rust = { version = "2.1.1", features = ["png"] }
