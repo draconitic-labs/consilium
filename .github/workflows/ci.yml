@@ -30,6 +30,11 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Lint
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Allow the sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Test
         run: cargo test --locked --workspace
       - name: Check the local stream
@@ -38,7 +43,6 @@ jobs:
           python3 desktop/backend/examples/check_local_stream.py
       - name: Check packaging and notices
         run: |
-          sudo apt-get update
           sudo apt-get install -y appstream desktop-file-utils jq shellcheck
           packaging/check-distribution.sh
 
@@ -140,5 +144,5 @@ jobs:
       - name: Answer from Ollama
         if: runner.os == 'Linux'
         run: |
-          target/debug/examples/send local auto "What is the capital of France?" | tee ollama.txt
+          target/debug/examples/send local "http://127.0.0.1:11434#smollm2:135m" "What is the capital of France?" | tee ollama.txt
           grep -q "Ollama at 127.0.0.1:11434" ollama.txt

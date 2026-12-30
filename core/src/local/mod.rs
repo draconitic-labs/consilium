@@ -379,9 +379,9 @@ impl LocalBackend {
         if models.is_empty() {
             return Err("No local model found. Start Ollama, LM Studio or another local server, or put GGUF files in ~/models and llama-server on PATH.".into());
         }
-        LocalModel::automatic(&models).cloned().ok_or_else(|| {
-            "Choose a model first. No file on disk has an engine that can run it.".into()
-        })
+        LocalModel::automatic(&models)
+            .cloned()
+            .ok_or_else(|| "Choose a model first.".into())
     }
 
     pub async fn stream_chat(

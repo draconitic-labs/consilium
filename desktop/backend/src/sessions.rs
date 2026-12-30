@@ -664,6 +664,7 @@ impl SessionStore {
             }
             builder.create(&dir).map_err(|e| e.to_string())?;
         }
+        #[cfg_attr(not(unix), allow(unused_variables))]
         let meta = match dir.symlink_metadata() {
             Ok(m) if m.is_dir() => m,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),

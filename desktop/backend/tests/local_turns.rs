@@ -1,4 +1,7 @@
 //! Private fixture and loopback peer. No installed history or real model.
+//! One turn runs a command, which needs the Linux sandbox.
+#![cfg(target_os = "linux")]
+
 use consilium_backend::{
     Backend, CancellationToken, Message, RequestEvent, StoredMessage, StoredSession, StreamEvent,
     INTERRUPTED,
