@@ -261,7 +261,8 @@ async fn output(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
+    // macOS refuses this limit.
+    #[cfg(target_os = "linux")]
     // SAFETY: the child sets its address-space limit without allocating or taking locks.
     unsafe {
         cmd.pre_exec(|| {

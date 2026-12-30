@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -34,6 +35,16 @@ fn same_version(a: &Metadata, b: &Metadata) -> bool {
         }
     }
     a.len() == b.len() && a.modified().is_ok_and(|t| b.modified().ok() == Some(t))
+}
+
+/// File times advance in steps of up to 16 ms. Contents read after a step has
+/// passed belong to this time, and the next change is sure to get another one.
+fn settle(metadata: &Metadata) {
+    const STEP: Duration = Duration::from_millis(20);
+    let age = metadata.modified().ok().and_then(|t| t.elapsed().ok());
+    if let Some(rest) = age.and_then(|age| STEP.checked_sub(age)) {
+        std::thread::sleep(rest);
+    }
 }
 
 fn check(cancel: &CancellationToken) -> io::Result<()> {
@@ -88,6 +99,7 @@ impl Files {
     ) -> io::Result<String> {
         let file = regular(path)?;
         let metadata = file.metadata()?;
+        settle(&metadata);
         let mut reader = BufReader::new(file);
         let offset = args["offset"].as_u64().unwrap_or(1);
         let byte = args["byte_offset"].as_u64();

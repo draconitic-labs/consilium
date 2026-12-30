@@ -8,7 +8,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use super::super::canonical;
-use super::{check, regular, same_version, Files, View};
+use super::{check, regular, same_version, settle, Files, View};
 
 const EDIT_BYTES: usize = 16 * 1024 * 1024;
 const STALE: &str =
@@ -294,6 +294,7 @@ fn publish(
 fn verify(path: &Path, content: &[u8]) -> io::Result<Metadata> {
     let mut file = regular(path)?;
     let meta = file.metadata()?;
+    settle(&meta);
     let mut buffer = [0; 16_384];
     for chunk in content.chunks(buffer.len()) {
         file.read_exact(&mut buffer[..chunk.len()])?;
@@ -371,6 +372,23 @@ mod tests {
         let changed = ws.run("edit_file", &edit, &cancel).await;
         assert!(!changed.error && changed.text.contains("Verified 10 bytes"));
         assert_eq!(fs::read_to_string(&file).unwrap(), "new\nuser=B");
+    }
+
+    #[tokio::test]
+    async fn a_change_of_the_same_length_right_after_a_read_is_noticed() {
+        let dir = Fixture::new();
+        let mut ws = dir.workspace();
+        let cancel = CancellationToken::new();
+        let file = dir.0.join("a");
+        let edit = json!({"path":"a","old_text":"user","new_text":"name"});
+        for _ in 0..20 {
+            fs::write(&file, "user=A").unwrap();
+            let read = ws.run("read_file", &json!({"path":"a"}), &cancel).await;
+            assert!(!read.error);
+            fs::write(&file, "user=B").unwrap();
+            let result = ws.run("edit_file", &edit, &cancel).await;
+            assert!(result.error && result.text.contains("changed"));
+        }
     }
 
     #[tokio::test]

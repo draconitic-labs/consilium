@@ -104,9 +104,9 @@ winget = {"PackageIdentifier": "DraconiticLabs.Consilium", "PackageVersion": ver
 
 
 def yaml(kind, **fields):
-    lines = [f"# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.1.10.0.schema.json"]
+    lines = [f"# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.1.28.0.schema.json"]
     lines += [f"{k}: {v}" for k, v in {**winget, **fields, "ManifestType": kind,
-                                       "ManifestVersion": "1.10.0"}.items()]
+                                       "ManifestVersion": "1.28.0"}.items()]
     return "\n".join(lines) + "\n"
 
 

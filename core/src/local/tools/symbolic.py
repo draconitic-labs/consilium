@@ -8,7 +8,8 @@ import sys
 if __name__ == "__main__":
     import resource
     resource.setrlimit(resource.RLIMIT_CPU, (4, 4))
-    resource.setrlimit(resource.RLIMIT_AS, (512 << 20, 512 << 20))
+    if sys.platform == "linux":  # macOS refuses this limit
+        resource.setrlimit(resource.RLIMIT_AS, (512 << 20, 512 << 20))
     sys.path.insert(0, sys.argv[1])
 
 import sympy as s
