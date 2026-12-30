@@ -819,7 +819,7 @@ mod tests {
         // inspect it even after the temp file is cleaned up
         writeln!(
             f,
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"--prompt-file\" ]; then\n    cp \"$2\" '{}'\n    printf '%s\\n' \"$2\" \"$(stat -c %a \"$2\")\" \"$(stat -c %a \"$(dirname \"$2\")\")\" > '{}'\n  fi\n  shift\ndone\nprintf '{{\"type\":\"text\",\"data\":\"seen\"}}\\n'\nprintf '{{\"type\":\"end\",\"stopReason\":\"EndTurn\",\"sessionId\":\"11111111-1111-4111-8111-111111111111\"}}\\n'",
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"--prompt-file\" ]; then\n    cp \"$2\" '{}'\n    printf '%s\\n' \"$2\" \"$(ls -ld \"$2\" | cut -c1-10)\" \"$(ls -ld \"$(dirname \"$2\")\" | cut -c1-10)\" > '{}'\n  fi\n  shift\ndone\nprintf '{{\"type\":\"text\",\"data\":\"seen\"}}\\n'\nprintf '{{\"type\":\"end\",\"stopReason\":\"EndTurn\",\"sessionId\":\"11111111-1111-4111-8111-111111111111\"}}\\n'",
             arguments.display(),
             capture.display(),
             prompt_metadata.display()
@@ -852,8 +852,8 @@ mod tests {
         let metadata = std::fs::read_to_string(prompt_metadata).unwrap();
         let metadata = metadata.lines().collect::<Vec<_>>();
         assert_eq!(metadata.len(), 3);
-        assert_eq!(metadata[1], "600");
-        assert_eq!(metadata[2], "700");
+        assert_eq!(metadata[1], "-rw-------");
+        assert_eq!(metadata[2], "drwx------");
         assert!(
             !std::path::Path::new(metadata[0]).exists(),
             "private prompt file was not cleaned up"

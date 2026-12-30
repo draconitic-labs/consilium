@@ -599,7 +599,7 @@ mod tests {
             assert!(!run(Command::new(file), "", 1, &cancel).await);
         }
         let sleeper = || {
-            let mut cmd = Command::new("/usr/bin/sleep");
+            let mut cmd = Command::new("/bin/sleep");
             cmd.arg("12");
             cmd
         };
