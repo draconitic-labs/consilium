@@ -176,7 +176,7 @@ fn cloud(app: &mut ConsApp) {
     ]);
 }
 
-const ANSWER: &str = "The composer wraps wisp's text field instead of changing it, so **Enter sends** and Shift+Enter starts a new line.\n\n## What changed\n\n- `ChatInput` takes Enter before the field does.\n- The field grows with your draft, then scrolls.\n- Ctrl+Enter still sends, as wisp's own field does.\n\n```rust\nEvent::Key(k) if k.key == Key::Enter && !k.mods.shift => {\n    cx.emit(on_send);\n}\n```\n\nSee [the wisp README](https://example.com/wisp) for the widget contract.";
+const ANSWER: &str = "Compare what's inside the files instead of their names. **Same hash, same photo**, whatever it is called.\n\n## The steps\n\n- `group_by_size` first, since different sizes can't match.\n- Hash only the groups with two photos or more.\n- Keep the oldest of each group.\n\n```rust\nif let Some(first) = seen.insert(hash, path.clone()) {\n    println!(\"{} = {}\", path.display(), first.display());\n}\n```\n\nSee [the notes on hashing](https://example.com/hash) for photos that were edited.";
 
 fn base() -> ConsApp {
     let mut app = ConsApp::new(None, None, true, util::utc_offset());
@@ -206,17 +206,13 @@ fn base() -> ConsApp {
             "claude",
             40 * 60_000,
         ),
-        ("Qwen 4 tool-call repair cases", "local", 3 * 3_600_000),
-        (
-            "Why the field drops frames on resize",
-            "claude",
-            day + 3_600_000,
-        ),
-        ("wisp text input and IME", "codex", 2 * day),
-        ("Quantization notes", "local", 5 * day),
-        ("Konsole D-Bus typing", "claude", 12 * day),
-        ("Engine contract review", "claude", 40 * day),
-        ("Gemini 3 long-context test", "gemini", 41 * day),
+        ("Packing list for Lisbon in March", "local", 3 * 3_600_000),
+        ("Photos I saved twice", "claude", day + 3_600_000),
+        ("Regex for invoice numbers", "codex", 2 * day),
+        ("Notes for Monday's talk", "local", 5 * day),
+        ("Backup script for the NAS", "claude", 12 * day),
+        ("Questions about the lease", "claude", 40 * day),
+        ("Summary of the grid report", "gemini", 41 * day),
     ];
     app.sessions = Load::Ready(
         metas
@@ -301,9 +297,9 @@ fn agents(now: u64) -> Vec<AgentInfo> {
         a(
             "c1",
             "claude",
-            "consilium wisp port",
+            "photo duplicates",
             "busy",
-            &format!("{home}/consilium"),
+            &format!("{home}/photos"),
             None,
             52,
             false,
@@ -311,9 +307,9 @@ fn agents(now: u64) -> Vec<AgentInfo> {
         a(
             "c1a",
             "claude",
-            "Field engine port",
+            "thumbnail cache",
             "busy",
-            &format!("{home}/consilium/desktop/field"),
+            &format!("{home}/photos/cache"),
             Some("c1"),
             30,
             false,
@@ -321,7 +317,7 @@ fn agents(now: u64) -> Vec<AgentInfo> {
         a(
             "x1",
             "codex",
-            "parser rewrite",
+            "invoice parser",
             "waiting",
             "/srv/work/parser",
             None,
@@ -331,7 +327,7 @@ fn agents(now: u64) -> Vec<AgentInfo> {
         a(
             "x1a",
             "codex",
-            "token tables",
+            "unit tests",
             "done",
             "/srv/work/parser",
             Some("x1"),
@@ -354,8 +350,8 @@ fn agents(now: u64) -> Vec<AgentInfo> {
 fn conversation(app: &mut ConsApp) {
     app.current_id = "s2".into();
     app.entries = vec![
-        Entry::User { content: "How does the composer send on Enter without changing wisp?".into(), display: "How does the composer send on Enter without changing wisp?".into(), attachments: vec![] },
-        Entry::Assistant { math: None, stats: None, preview: String::new(), local: true, content: ANSWER.into(), thinking: Some("The text input inserts a newline on Enter in multi-line mode.\nA wrapper widget can take the key first and forward everything else.".into()) },
+        Entry::User { content: "How do I find photos I saved twice?".into(), display: "How do I find photos I saved twice?".into(), attachments: vec![] },
+        Entry::Assistant { math: None, stats: None, preview: String::new(), local: true, content: ANSWER.into(), thinking: Some("Names and dates can differ between copies, so they are no use here.\nThe contents are the same, and comparing sizes first saves reading most files.".into()) },
         Entry::User {
             content: "And when the reply is cut off?".into(),
             display: "And when the reply is cut off?".into(),
@@ -366,10 +362,37 @@ fn conversation(app: &mut ConsApp) {
     app.open_reasoning = vec![1];
 }
 
+/// The same chat answered by a model in Ollama, with its numbers open.
+fn answered(app: &mut ConsApp) {
+    conversation(app);
+    app.models = Load::Ready(vec![
+        model("auto", "Automatic", 32_768),
+        served("127.0.0.1:11434", "Ollama", "qwen3:8b"),
+    ]);
+    app.status.model = "http://127.0.0.1:11434#qwen3:8b".into();
+    app.entries.truncate(2);
+    if let Entry::Assistant { stats, .. } = &mut app.entries[1] {
+        *stats = Some(Box::new(TurnStats {
+            elapsed_ms: 9_400,
+            first_text_ms: Some(2_100),
+            request_ms: Some(9_100),
+            decode_tenths: Some(412),
+            steps: 1,
+            window: Some(32_768),
+            prompt: Some(612),
+            output: Some(288),
+            reasoning: Some(74),
+            ..Default::default()
+        }));
+    }
+    app.open_reasoning.clear();
+    app.open_details = vec![1];
+}
+
 fn in_progress(app: &mut ConsApp) {
     app.entries = vec![Entry::User {
-        content: "Compare the two quantization runs.".into(),
-        display: "Compare the two quantization runs.".into(),
+        content: "Compare the two meter readings.".into(),
+        display: "Compare the two meter readings.".into(),
         attachments: vec![],
     }];
     app.stream = Some(Stream {
@@ -474,6 +497,12 @@ pub fn shots(dir: &Path) -> std::io::Result<()> {
             act: none,
         },
         Shot {
+            name: "chat-answered",
+            size: (1180.0, 800.0),
+            setup: answered,
+            act: none,
+        },
+        Shot {
             name: "chat-conversation-small",
             size: (880.0, 560.0),
             setup: conversation,
@@ -485,7 +514,7 @@ pub fn shots(dir: &Path) -> std::io::Result<()> {
             setup: |app| {
                 in_progress(app);
                 let s = app.stream.as_mut().unwrap();
-                s.thinking = "Reading both logs.\nThe second run used a wider group size, which explains the lower error on the attention weights.".into();
+                s.thinking = "Reading both files.\nThe second reading covers a longer month, which explains most of the difference.".into();
                 s.run.phase = "Thinking";
             },
             act: none,
@@ -537,9 +566,7 @@ pub fn shots(dir: &Path) -> std::io::Result<()> {
                 app.draft = "Line of a multiline draft\n".repeat(8);
                 app.attachments = (1..=12)
                     .map(|i| Attachment {
-                        name: format!(
-                            "log-{i} from the first quantization run recorded yesterday.txt"
-                        ),
+                        name: format!("log-{i} from the first meter reading taken yesterday.txt"),
                         kind: "text".into(),
                         mime: "text/plain".into(),
                         size: 0,
@@ -558,7 +585,7 @@ pub fn shots(dir: &Path) -> std::io::Result<()> {
                     detail: "the local engine did not answer: connection refused".into(),
                     retry: true,
                 }];
-                app.draft = "Compare the two quantization runs.".into();
+                app.draft = "Compare the two meter readings.".into();
                 app.attachments = vec![Attachment {
                     kind: "text".into(),
                     name: "run-a.log".into(),
@@ -664,40 +691,30 @@ pub fn shots(dir: &Path) -> std::io::Result<()> {
                     at: None,
                 };
                 app.feed = Load::Ready(vec![
-                    e(
-                        "user",
-                        "Port the composer to wisp and keep Enter to send.",
-                        None,
-                        false,
-                    ),
+                    e("user", "List the photos that are saved twice.", None, false),
                     e(
                         "thinking",
-                        "The text input inserts a newline on Enter in multi-line mode, so the composer wraps it and takes Enter first.",
+                        "Copies can have other names, so I compare sizes first and then contents.",
                         None,
                         false,
                     ),
-                    e(
-                        "tool",
-                        "rg -n \"Key::Enter\" src/ui/widgets/text_input.rs",
-                        Some("Bash"),
-                        false,
-                    ),
+                    e("tool", "rg -n \"fn hash\" src", Some("Bash"), false),
                     e(
                         "tool_result",
-                        "724:            Key::Enter => {\n725:                if self.multiline && !m.command() {",
+                        "src/files.rs:41:pub fn hash(path: &Path) -> io::Result<[u8; 32]> {",
                         None,
                         false,
                     ),
-                    e("tool", "cargo test -p consilium-app", Some("Bash"), false),
+                    e("tool", "cargo test", Some("Bash"), false),
                     e(
                         "tool_result",
-                        "error[E0599]: no method named `focus_now` found",
+                        "error[E0599]: no method named `by_size` found",
                         None,
                         true,
                     ),
                     e(
                         "assistant",
-                        "The composer now sends on **Enter** and keeps Shift+Enter for a new line.",
+                        "Found **31 photos** saved twice. The list is in `duplicates.txt`, and nothing was deleted.",
                         None,
                         false,
                     ),
@@ -1513,7 +1530,7 @@ mod tests {
                 n.access
                     .text
                     .as_ref()
-                    .is_some_and(|t| t.placeholder == "Message consilium wisp port")
+                    .is_some_and(|t| t.placeholder == "Message photo duplicates")
             })
             .unwrap();
         h.click(WindowId::MAIN, input.bounds.center());
