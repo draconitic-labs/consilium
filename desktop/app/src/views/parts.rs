@@ -7,7 +7,8 @@ use crate::tokens::*;
 use crate::widgets::beacon::{Phase, beacon};
 use crate::widgets::button::quiet;
 use crate::widgets::field_view::{SharedField, veiled};
-use crate::widgets::rich::rich;
+use crate::widgets::rich::MessageText;
+use crate::widgets::{mono, style};
 use std::rc::Rc;
 use wisp::prelude::*;
 
@@ -52,20 +53,6 @@ pub fn index_column(field: SharedField, child: Element<Msg>) -> Element<Msg> {
     ]
     .align(Align::Stretch)
     .fill_height()
-}
-
-/// "256K", "1M": a context window, short.
-pub fn tokens_short(n: u64) -> String {
-    if n >= 1_000_000 {
-        let m = n as f64 / 1_000_000.0;
-        if (m - m.round()).abs() < 0.05 {
-            format!("{}M", m.round())
-        } else {
-            format!("{m:.1}M")
-        }
-    } else {
-        format!("{}K", n / 1000)
-    }
 }
 
 /// The reading column: centred, no wider than the measure.
@@ -120,7 +107,7 @@ pub fn station(
             .el(),
     ];
     if !detail.is_empty() {
-        lines.push(mono_txt(detail, SIZE_XS, INK_3).no_wrap().into());
+        lines.push(crate::widgets::caption(detail));
     }
     row![
         beacon(phase, motion, mark).el(),
@@ -144,9 +131,13 @@ pub fn barred(child: Element<Msg>, bar: Color) -> Element<Msg> {
 pub fn user_bubble(text: &str, files: &[String]) -> Element<Msg> {
     let mut inner = vec![
         Element::from(region_label("You")),
-        txt(text, SIZE_M, Weight::Regular, INK)
-            .line_height(LEADING)
-            .into(),
+        MessageText::default().literal(
+            text,
+            wisp::text::TextStyle {
+                line_height: LEADING,
+                ..style(SIZE_M, Weight::Regular)
+            },
+        ),
     ];
     if !files.is_empty() {
         inner.push(
@@ -159,7 +150,7 @@ pub fn user_bubble(text: &str, files: &[String]) -> Element<Msg> {
             .into(),
         );
     }
-    // Your words set right, on one hairline at their right edge.
+    // The user's words set right, on one hairline at their right edge.
     let body = container(Flex::new(Axis::Vertical, inner).gap(S1)).max_width(COLUMN_W * 0.82);
     let rule = boxed().background(EDGE).el().width(Length::Px(1.0));
     row![
@@ -178,6 +169,7 @@ pub fn user_bubble(text: &str, files: &[String]) -> Element<Msg> {
 /// the message.
 pub fn blocks(md: &str, copy: u64, copied: Option<u64>) -> Vec<Element<Msg>> {
     let mut out: Vec<Element<Msg>> = Vec::new();
+    let message = MessageText::default();
     let mut list: Vec<Element<Msg>> = Vec::new();
     for (i, b) in parse(md).into_iter().enumerate() {
         let item = matches!(b, Block::Item { .. });
@@ -189,7 +181,7 @@ pub fn blocks(md: &str, copy: u64, copied: Option<u64>) -> Vec<Element<Msg>> {
                     .fill_width(),
             );
         }
-        let el = block(b, copy + i as u64 + 1, copied);
+        let el = block(&message, b, copy + i as u64 + 1, copied);
         if item { list.push(el) } else { out.push(el) }
     }
     if !list.is_empty() {
@@ -198,14 +190,15 @@ pub fn blocks(md: &str, copy: u64, copied: Option<u64>) -> Vec<Element<Msg>> {
     out
 }
 
-fn block(b: Block, key: u64, copied: Option<u64>) -> Element<Msg> {
+fn block(message: &MessageText, b: Block, key: u64, copied: Option<u64>) -> Element<Msg> {
     let link: Rc<dyn Fn(String) -> Msg> = Rc::new(Msg::Link);
     match b {
-        Block::Para(sp) => rich(sp, SIZE_M).on_link(link.clone()).el(),
+        Block::Para(sp) => message.rich(sp, SIZE_M, "\n\n").on_link(link.clone()).el(),
         Block::Heading(level, sp) => {
             let size = if level <= 2 { SIZE_L } else { SIZE_M };
             container(
-                rich(sp, size)
+                message
+                    .rich(sp, size, "\n\n")
                     .weight(Weight::SemiBold)
                     .on_link(link.clone())
                     .el(),
@@ -223,20 +216,87 @@ fn block(b: Block, key: u64, copied: Option<u64>) -> Element<Msg> {
             container(txt(marker, SIZE_M, Weight::Regular, INK_2).line_height(LEADING))
                 .el()
                 .width(Length::Px(S5 + 2.0)),
-            rich(spans, SIZE_M).on_link(link.clone()).el(),
+            message.rich(spans, SIZE_M, "\n").on_link(link.clone()).el(),
         ]
         .align(Align::Start)
         .fill_width(),
         Block::Quote(sp) => barred(
-            rich(sp, SIZE_M).color(INK_2).on_link(link.clone()).el(),
+            message
+                .rich(sp, SIZE_M, "\n\n")
+                .color(INK_2)
+                .on_link(link.clone())
+                .el(),
             EDGE,
         ),
-        Block::Code { lang, text } => code_block(&lang, &text, key, copied),
+        Block::Code { lang, text } => code_block(message, &lang, &text, key, copied),
+        Block::Table(rows) => table(message, rows),
         Block::Rule => Divider::new(Axis::Horizontal).color(LINE).into(),
     }
 }
 
-pub fn code_block(lang: &str, text: &str, key: u64, copied: Option<u64>) -> Element<Msg> {
+fn table(message: &MessageText, rows: Vec<Vec<String>>) -> Element<Msg> {
+    let width = rows[0].len();
+    let weights: Vec<_> = (0..width)
+        .map(|i| {
+            rows.iter()
+                .map(|r| r[i].chars().count())
+                .max()
+                .unwrap_or_default()
+                .clamp(8, 25) as u16
+        })
+        .collect();
+    let mut lines = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        let mut cells = Vec::new();
+        for (j, text) in row.iter().enumerate() {
+            let value = message
+                .rich(
+                    crate::markdown::inline(text),
+                    SIZE_S,
+                    if j == 0 { "\n" } else { "\t" },
+                )
+                .weight(if i == 0 {
+                    Weight::SemiBold
+                } else {
+                    Weight::Regular
+                })
+                .on_link(Rc::new(Msg::Link))
+                .el();
+            cells.push(
+                container(value)
+                    .padding(Insets::xy(S2, S2))
+                    .el()
+                    .width(Length::Portion(weights[j])),
+            );
+        }
+        lines.push(
+            container(
+                Flex::new(Axis::Horizontal, cells)
+                    .align(Align::Start)
+                    .el()
+                    .fill_width(),
+            )
+            .background(if i == 0 {
+                PRESS
+            } else if i % 2 == 1 {
+                RAISED
+            } else {
+                FIELD
+            })
+            .el()
+            .fill_width(),
+        );
+    }
+    Flex::new(Axis::Vertical, lines).gap(1.0).el().fill_width()
+}
+
+fn code_block(
+    message: &MessageText,
+    lang: &str,
+    text: &str,
+    key: u64,
+    copied: Option<u64>,
+) -> Element<Msg> {
     // The same small mark as under a reply; it says so once done.
     let label = if copied == Some(key) { "Copied" } else { "" };
     let head = row![
@@ -249,12 +309,22 @@ pub fn code_block(lang: &str, text: &str, key: u64, copied: Option<u64>) -> Elem
             .el()
     ]
     .fill_width();
-    let body = container(mono_txt(text, SIZE_S, INK))
-        .padding(Insets::new(S1, 0.0, S1, 0.0))
+    let body = container(message.literal(
+        text,
+        wisp::text::TextStyle {
+            line_height: 1.3,
+            ..mono(SIZE_S)
+        },
+    ))
+    .padding(Insets::new(S1, 0.0, S1, 0.0))
+    .el()
+    .fill_width();
+    container(col![head, body].fill_width())
+        .background(FIELD)
+        .padding(Insets::new(S1, S3, S3, S3))
+        .radius(RADIUS)
         .el()
-        .fill_width();
-    // Ruled at its left like a quote, with its language and Copy on top.
-    barred(col![head, body].fill_width(), LINE)
+        .fill_width()
 }
 
 pub fn wrong(title: &str, detail: &str, retry: Option<Msg>) -> Element<Msg> {

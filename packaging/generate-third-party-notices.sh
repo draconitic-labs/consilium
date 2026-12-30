@@ -12,6 +12,7 @@ bundled_assets="packaging/bundled-assets.json"
 release_targets=(
   x86_64-unknown-linux-gnu
   x86_64-pc-windows-msvc
+  aarch64-apple-darwin
 )
 
 fail() {
@@ -109,16 +110,16 @@ if [[ -n "$duplicate_package_keys" ]]; then
   fail "duplicate package name/version pairs from different Cargo sources require generator support"
 fi
 
-# These are the two native targets for the desktop executable distributed by
+# These are the native targets for the desktop executable distributed by
 # this repository. The full locked inventory above still covers every
 # workspace package, including dependencies used only by the terminal app.
 # cargo tree evaluates target cfg expressions and the active feature graph, so
-# unrelated Android, Apple, WASM, and GNU-Windows lockfile entries are listed in
+# unrelated Android, iOS, WASM, and GNU-Windows lockfile entries are listed in
 # the inventory but do not need binary payload notices in this release.
 for target in "${release_targets[@]}"; do
   cargo tree \
     --locked \
-    --package grok-chat-desktop \
+    --package consilium-app \
     --target "$target" \
     --edges normal,build \
     --prefix none \
@@ -137,7 +138,7 @@ is_notice_material() {
   base="${base,,}"
   case "$base" in
     license | license[-._]* | licence | licence[-._]* | \
-      copying | copying[-._]* | notice | notice[-._]* | \
+      copying | copying[-._]* | notice | notice[-._]* | ofl.txt | \
       copyright | copyright[-._]* | unlicense | unlicense[-._]*) ;;
     *) return 1 ;;
   esac
@@ -234,7 +235,7 @@ done <"$release_packages"
 sort -u -o "$missing_keys" "$missing_keys"
 jq -e '
   .schema == 1 and
-  (.entries | type == "array" and length > 0) and
+  (.entries | type == "array") and
   all(.entries[];
     (.package | type == "string" and length > 0 and (test("[[:cntrl:]]") | not)) and
     (.version | type == "string" and length > 0 and (test("[[:cntrl:]]") | not)) and
@@ -336,7 +337,7 @@ sort -u -o "$attribution_needed_keys" "$attribution_needed_keys"
 
 jq -e '
   .schema == 1 and
-  (.entries | type == "array" and length > 0) and
+  (.entries | type == "array") and
   all(.entries[];
     (.package | type == "string" and length > 0 and (test("[[:cntrl:]]") | not)) and
     (.version | type == "string" and length > 0 and (test("[[:cntrl:]]") | not)) and
@@ -441,7 +442,7 @@ fi
 material_count="$(wc -l <"$materials")"
 # Bundled desktop assets (fonts and adapted shader code) are not Cargo
 # packages. Every listed file and license material must match its reviewed
-# hash, and every font shipped in desktop/ui/fonts must be listed.
+# hash, and every font in desktop/app/fonts must be listed.
 jq -e '
   .schema == 1 and
   (.entries | type == "array" and length > 0) and
@@ -467,7 +468,7 @@ while IFS=$'\t' read -r path expected_hash; do
     fail "bundled asset $path has SHA-256 $actual_hash, expected $expected_hash"
 done < <(jq -r '.entries[] | (.files[], .materials[]) | [.path, .sha256] | @tsv' "$bundled_assets")
 comm -23 \
-  <(find desktop/ui/fonts -maxdepth 1 -type f \( -name '*.woff2' -o -name '*.ttf' \) | sort) \
+  <(find desktop/app/fonts -maxdepth 1 -type f \( -name '*.woff2' -o -name '*.ttf' \) | sort) \
   <(jq -r '.entries[].files[].path' "$bundled_assets" | sort) >"$work_dir/unlisted-assets"
 if [[ -s "$work_dir/unlisted-assets" ]]; then
   fail "fonts without a bundled-asset notice entry: $(tr '\n' ' ' <"$work_dir/unlisted-assets")"

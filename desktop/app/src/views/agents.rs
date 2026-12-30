@@ -394,7 +394,8 @@ fn pane(app: &ConsApp, a: &AgentInfo) -> Element<Msg> {
                     .enumerate()
                     // A tool that returned only an image has no text to show.
                     .filter(|(_, e)| {
-                        !(e.kind == "tool_result" && !e.error && e.text.trim().is_empty())
+                        !((e.kind == "thinking" || (e.kind == "tool_result" && !e.error))
+                            && e.text.trim().is_empty())
                     })
                     .map(|(i, e)| feed_event(app, i, e))
                     .collect(),
@@ -423,7 +424,13 @@ fn pane(app: &ConsApp, a: &AgentInfo) -> Element<Msg> {
             ),
         },
     };
-    let body = container(follow(body, app.follow_serial).el()).el().fill();
+    let body = container(
+        follow(body, app.follow_serial)
+            .disclosures(app.open_feed_thoughts.len())
+            .el(),
+    )
+    .el()
+    .fill();
     let lower = container(composer(app, a)).max_width(COLUMN_W);
     let lower = container(lower)
         .align(Align::Center, Align::Start)
@@ -451,16 +458,12 @@ fn feed_event(app: &ConsApp, i: usize, e: &FeedEvent) -> Element<Msg> {
         .gap(S3)
         .el()
         .fill_width(),
-        "thinking" => col![
-            region_label("Reasoning"),
-            barred(
-                txt(e.text.trim(), SIZE_S, Weight::Regular, INK_2)
-                    .line_height(LEADING)
-                    .into(),
-                LINE,
-            )
-        ]
-        .gap(S1)
+        "thinking" => Flex::new(
+            Axis::Vertical,
+            super::activity::disclosure(app, i, Some(&e.text), "", None, false),
+        )
+        .gap(S2)
+        .el()
         .fill_width(),
         "tool" => {
             // Numbered in order, like the tabs' channels, and ruled: the
@@ -546,7 +549,7 @@ fn composer(app: &ConsApp, a: &AgentInfo) -> Element<Msg> {
         );
     }
     if a.terminal.is_some() && !a.can_type && app.agent_tab == AgentTab::Terminal {
-        rows.push(txt("Konsole blocks keys from other programs. To allow them: Konsole › Settings › Configure Konsole › General › “Enable the security sensitive parts of the DBus API”, then restart Konsole. That lets every program in your session type into Konsole, so leave it off unless you need it.", SIZE_XS, Weight::Regular, INK_3).into());
+        rows.push(txt("Konsole blocks keys from other programs. To allow them: Konsole › Settings › Configure Konsole › General › “Enable the security sensitive parts of the DBus API”, then restart Konsole.", SIZE_XS, Weight::Regular, INK_3).into());
     }
     let routes = app.agent_routes();
     if routes.is_empty() {

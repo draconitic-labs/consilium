@@ -8,8 +8,6 @@
 //! is handed.
 
 mod agents;
-// Codex's app-server daemon listens on a Unix socket.
-#[cfg(unix)]
 mod codex_rpc;
 mod sessions;
 
@@ -25,21 +23,26 @@ use std::sync::{Arc, Mutex};
 
 use grok_chat_core::api::stream_event_channel;
 use grok_chat_core::open_models::open_model_catalog;
-use grok_chat_core::providers::provider_catalog;
 use grok_chat_core::routing::{decide, routing_profiles, RouteCandidate};
-use grok_chat_core::{claude, cli, codex, gemini};
+use grok_chat_core::{claude, codex, gemini};
 use grok_chat_core::{load_backend, Backend as Route, GROK_DEFAULT_MODEL};
-use tokio_util::sync::CancellationToken;
+pub use tokio_util::sync::CancellationToken;
 
 pub use agents::{AgentInfo, Feed, FeedEvent};
 pub use grok_chat_core::api::{Message, StreamEvent};
 pub use grok_chat_core::cli::ImageAttachment;
+pub use grok_chat_core::local::server::{ContextChoice, LocalDetails};
+pub use grok_chat_core::local::tools::checks::{MathCheck, MathStatus};
+pub use grok_chat_core::local::{
+    AccessMode, AccessSettings, Approval, Decision, InstructionPreview, LocalAccess, LocalActivity,
+    LocalTuning, Placement, INTERRUPTED,
+};
 pub use grok_chat_core::open_models::OpenModelInfo;
 pub use grok_chat_core::providers::ProviderInfo;
 pub use grok_chat_core::routing::{RouteDecision, RoutingProfile};
 pub use sessions::{
-    SessionMeta, SessionStore, SessionStoreHealth, StoredAttachment, StoredMessage, StoredRuntime,
-    StoredSession,
+    DeletedSession, SessionMeta, SessionStore, SessionStoreHealth, StoredAttachment, StoredMessage,
+    StoredRuntime, StoredSession, TurnStats,
 };
 
 const MAX_REQUEST_ID_BYTES: usize = 96;
@@ -82,6 +85,19 @@ pub struct ModelInfo {
     pub context_window: Option<u64>,
     pub supports_effort: bool,
     pub efforts: Vec<EffortInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local: Option<LocalDetails>,
+}
+
+impl ModelInfo {
+    pub fn unsupported_file(&self) -> bool {
+        self.id.starts_with("file:") && self.context_window.is_none()
+    }
+
+    pub fn long_document(&self) -> bool {
+        self.id
+            .starts_with(grok_chat_core::local::server::DOCUMENT_PREFIX)
+    }
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -97,17 +113,54 @@ pub struct AppInfo {
 
 /// What the backend hands the window as it happens.
 #[derive(Debug, Clone)]
-pub enum BackendEvent {
+pub enum BackendEvent<S = Status> {
     /// A streamed reply: tokens, reasoning, then `Finished` or `Error`.
     Chat {
         request_id: String,
         event: StreamEvent,
     },
     /// The status after a request ends (a fallback route may have answered).
-    Status(Status),
+    Status(S),
 }
 
-type Sink = Arc<dyn Fn(BackendEvent) + Send + Sync>;
+/// A request has released its slot. Ordinary status snapshots never carry
+/// this signal, and cancellation need not produce a terminal stream event.
+#[derive(Debug, Clone)]
+pub struct RequestEnd {
+    pub request_id: String,
+    pub status: Status,
+    pub stopped: bool,
+    pub local: Box<LocalReport>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LocalReport {
+    progress_bytes: usize,
+    revision: Option<String>,
+    pub math: Option<MathCheck>,
+    /// Display outside the answer. Not part of the conversation.
+    pub check: Option<grok_chat_core::local::tools::checks::ArithmeticCheck>,
+}
+
+impl LocalReport {
+    /// Use only on a successful scoped reply. The UI streamed all the
+    /// tokens in order, including any prose that preceded calls.
+    pub fn separate_progress(&self, text: &mut String) -> Option<String> {
+        let n = self.progress_bytes;
+        let progress = (n > 0 && n < text.len() && text.is_char_boundary(n)).then(|| {
+            let answer = text.split_off(n);
+            std::mem::replace(text, answer)
+        });
+        if let Some(revision) = &self.revision {
+            text.clone_from(revision);
+        }
+        progress
+    }
+}
+
+pub type RequestEvent = BackendEvent<RequestEnd>;
+type Sink = Arc<dyn Fn(RequestEvent) + Send + Sync>;
+type ActivitySink = Arc<dyn Fn(String, LocalActivity) + Send + Sync>;
 
 #[derive(Clone)]
 struct ActiveRequest {
@@ -126,7 +179,7 @@ struct Shared {
     routing_profile: Arc<Mutex<String>>,
     config_error: Arc<Mutex<Option<String>>>,
     active_request: Arc<Mutex<Option<ActiveRequest>>>,
-    store: SessionStore,
+    store: Arc<SessionStore>,
     /// The installed Codex CLI's model catalog, read once per app session.
     codex_catalog: Arc<tokio::sync::OnceCell<Option<Vec<codex::CodexModel>>>>,
 }
@@ -207,10 +260,13 @@ fn validate_send_input(
     {
         return Err("request_id must be a short ASCII identifier".to_string());
     }
-    if messages.is_empty() || messages.len() > MAX_REQUEST_MESSAGES {
-        return Err(format!(
-            "A request must contain 1 to {MAX_REQUEST_MESSAGES} messages."
-        ));
+    if messages.is_empty() {
+        return Err("A request must contain at least one message.".into());
+    }
+    // Leave a place for the answer in the saved transcript. Local context
+    // reduction needs to see the full sequence before applying its own limit.
+    if messages.len() >= sessions::MAX_MESSAGES_PER_SESSION {
+        return Err("This chat has reached the saved message limit. Start a new chat with the goal, constraints and latest verified result.".into());
     }
     let mut text_bytes = 0usize;
     for message in messages {
@@ -365,7 +421,7 @@ fn cli_reasoning_efforts() -> Vec<EffortInfo> {
         EffortInfo {
             id: "max".into(),
             label: "Max Effort".into(),
-            description: "Maximum available Grok Build reasoning effort".into(),
+            description: "Maximum available reasoning effort".into(),
             default: false,
         },
     ]
@@ -385,14 +441,236 @@ fn codex_reasoning_efforts() -> Vec<EffortInfo> {
         .collect()
 }
 
-fn effort_rank(id: &str) -> usize {
+fn gemini_models() -> Vec<ModelInfo> {
+    vec![ModelInfo {
+        id: "antigravity-default".into(),
+        name: "Gemini via Antigravity".into(),
+        description: Some("Google-managed default Gemini model".into()),
+        context_window: Some(1_000_000),
+        local: None,
+        supports_effort: false,
+        efforts: Vec::new(),
+    }]
+}
+
+fn claude_models() -> Vec<ModelInfo> {
+    vec![
+        ModelInfo {
+            id: "default".into(),
+            name: "Claude Code default".into(),
+            description: Some(
+                "Uses the model selected by the installed Claude Code client.".into(),
+            ),
+            context_window: None,
+            local: None,
+            supports_effort: true,
+            efforts: cli_reasoning_efforts(),
+        },
+        ModelInfo {
+            id: "fable".into(),
+            name: "Claude Fable alias".into(),
+            description: Some(
+                "Claude Code's current Fable alias; the CLI resolves the exact release.".into(),
+            ),
+            context_window: None,
+            local: None,
+            supports_effort: true,
+            efforts: cli_reasoning_efforts(),
+        },
+        ModelInfo {
+            id: "opus".into(),
+            name: "Claude Opus alias".into(),
+            description: Some(
+                "Claude Code's current Opus alias; the CLI resolves the exact release.".into(),
+            ),
+            context_window: None,
+            local: None,
+            supports_effort: true,
+            efforts: cli_reasoning_efforts(),
+        },
+        ModelInfo {
+            id: "sonnet".into(),
+            name: "Claude Sonnet alias".into(),
+            description: Some(
+                "Claude Code's current Sonnet alias; the CLI resolves the exact release.".into(),
+            ),
+            context_window: None,
+            local: None,
+            supports_effort: true,
+            efforts: cli_reasoning_efforts(),
+        },
+        ModelInfo {
+            id: "claude-sonnet-5-5".into(),
+            name: "Claude Sonnet 5.5".into(),
+            description: Some(
+                "Pins Claude Code to Sonnet 5.5 instead of following the moving Sonnet alias."
+                    .into(),
+            ),
+            context_window: None,
+            local: None,
+            supports_effort: true,
+            efforts: cli_reasoning_efforts(),
+        },
+        ModelInfo {
+            id: "haiku".into(),
+            name: "Claude Haiku alias".into(),
+            description: Some(
+                "Claude Code's current Haiku alias; the CLI resolves the exact release.".into(),
+            ),
+            context_window: None,
+            local: None,
+            supports_effort: true,
+            efforts: cli_reasoning_efforts(),
+        },
+    ]
+}
+
+fn codex_effort_label(id: &str) -> String {
     match id {
-        "low" => 0,
-        "medium" => 1,
-        "high" => 2,
-        "xhigh" => 3,
-        "max" => 4,
-        _ => 99,
+        "low" => "Low Effort".into(),
+        "medium" => "Medium Effort".into(),
+        "high" => "High Effort".into(),
+        "xhigh" => "Extra High Effort".into(),
+        "max" => "Max Effort".into(),
+        "ultra" => "Ultra Effort".into(),
+        other => other.to_string(),
+    }
+}
+
+/// "Codex CLI default" first, then every model the installed Codex lists,
+/// with the efforts and default that Codex reports for each.
+fn codex_models(catalog: Option<&[codex::CodexModel]>) -> Vec<ModelInfo> {
+    let mut models = vec![ModelInfo {
+        id: "default".into(),
+        name: "Codex CLI default".into(),
+        description: Some(
+            "Uses the default model selected by the installed Codex CLI and signed-in plan.".into(),
+        ),
+        context_window: None,
+        local: None,
+        supports_effort: true,
+        efforts: codex_reasoning_efforts(),
+    }];
+    for model in catalog.unwrap_or_default() {
+        if model.slug == "default" {
+            continue;
+        }
+        models.push(ModelInfo {
+            id: model.slug.clone(),
+            name: model.display_name.clone(),
+            description: model.description.clone(),
+            context_window: model.context_window,
+            local: None,
+            supports_effort: !model.efforts.is_empty(),
+            efforts: model
+                .efforts
+                .iter()
+                .map(|effort| EffortInfo {
+                    id: effort.id.clone(),
+                    label: codex_effort_label(&effort.id),
+                    description: effort.description.clone().unwrap_or_default(),
+                    default: model.default_effort.as_deref() == Some(effort.id.as_str()),
+                })
+                .collect(),
+        });
+    }
+    models
+}
+
+async fn codex_catalog(state: &Shared) -> Option<Vec<codex::CodexModel>> {
+    state
+        .codex_catalog
+        .get_or_init(|| async {
+            match codex::find_codex() {
+                Some(program) => codex::discover_models(&program).await,
+                None => None,
+            }
+        })
+        .await
+        .clone()
+}
+
+fn open_model_suggestions(provider: &str) -> Vec<OpenModelInfo> {
+    if provider == "openai-compatible" {
+        open_model_catalog()
+    } else {
+        Vec::new()
+    }
+}
+
+fn local_efforts(model: &grok_chat_core::local::server::LocalModel) -> Vec<EffortInfo> {
+    use grok_chat_core::local::profile::{profile_for, Family};
+    let profile = profile_for(&model.profile_key());
+    if !model.available || !profile.has_efforts {
+        return vec![];
+    }
+    profile
+        .efforts
+        .into_iter()
+        .map(|(id, e)| {
+            let label = match (id, e.level) {
+                (_, "off") => "Direct",
+                ("low", _) => "Quick",
+                ("medium", _) => "Normal",
+                ("high", _) => "Deep",
+                _ => "Max",
+            };
+            let description = if e.level == "off" {
+                "Answer directly with thinking disabled".to_string()
+            } else if let Some(b) = e.budget {
+                format!(
+                    "{} effort · up to {b} reasoning tokens within the reply limit",
+                    e.level
+                )
+            } else if profile.family == Family::Glimmer {
+                format!("{} effort · private reasoning stays hidden", e.level)
+            } else {
+                format!("{} effort within the reply limit", e.level)
+            };
+            EffortInfo {
+                id: id.into(),
+                label: label.into(),
+                description,
+                default: id == "medium",
+            }
+        })
+        .collect()
+}
+
+/// Models the grok CLI knows about, read from its local cache; falls
+/// back to the known Grok 4.7 default if the cache is missing or unreadable.
+fn grok_models() -> Vec<ModelInfo> {
+    let Some(home) = user_home_dir() else {
+        return fallback_models();
+    };
+    let path = home.join(".grok/models_cache.json");
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return fallback_models();
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return fallback_models();
+    };
+    let mut models = value
+        .get("models")
+        .and_then(|x| x.as_object())
+        .map(|models| {
+            models
+                .values()
+                .filter_map(|model| {
+                    model
+                        .get("info")
+                        .and_then(|x| x.as_object())
+                        .or_else(|| model.as_object())
+                })
+                .filter_map(model_from_map)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if models.is_empty() {
+        fallback_models()
+    } else {
+        models.sort_by_key(|m| if m.id == GROK_DEFAULT_MODEL { 0 } else { 1 });
+        models
     }
 }
 
@@ -405,6 +683,7 @@ fn fallback_models() -> Vec<ModelInfo> {
             context_window: Some(500_000),
             supports_effort: true,
             efforts: cli_reasoning_efforts(),
+            local: None,
         },
         ModelInfo {
             id: "composer-2.5".into(),
@@ -413,6 +692,7 @@ fn fallback_models() -> Vec<ModelInfo> {
             context_window: Some(200_000),
             supports_effort: false,
             efforts: Vec::new(),
+            local: None,
         },
     ]
 }
@@ -481,237 +761,56 @@ fn model_from_map(map: &serde_json::Map<String, serde_json::Value>) -> Option<Mo
         context_window: map.get("context_window").and_then(|x| x.as_u64()),
         supports_effort,
         efforts,
+        local: None,
     })
 }
 
-/// Models the grok CLI knows about, read from its local cache; falls
-/// back to the known Grok 4.7 default if the cache is missing or unreadable.
-fn grok_models() -> Vec<ModelInfo> {
-    let Some(home) = user_home_dir() else {
-        return fallback_models();
-    };
-    let path = home.join(".grok/models_cache.json");
-    let Ok(raw) = std::fs::read_to_string(path) else {
-        return fallback_models();
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return fallback_models();
-    };
-    let mut models = value
-        .get("models")
-        .and_then(|x| x.as_object())
-        .map(|models| {
-            models
-                .values()
-                .filter_map(|model| {
-                    model
-                        .get("info")
-                        .and_then(|x| x.as_object())
-                        .or_else(|| model.as_object())
-                })
-                .filter_map(model_from_map)
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-    if models.is_empty() {
-        fallback_models()
-    } else {
-        models.sort_by_key(|m| if m.id == GROK_DEFAULT_MODEL { 0 } else { 1 });
-        models
-    }
-}
-
-fn gemini_models() -> Vec<ModelInfo> {
-    vec![ModelInfo {
-        id: "antigravity-default".into(),
-        name: "Gemini via Antigravity".into(),
-        description: Some("Google-managed default Gemini model".into()),
-        context_window: Some(1_000_000),
-        supports_effort: false,
-        efforts: Vec::new(),
-    }]
-}
-
-fn claude_models() -> Vec<ModelInfo> {
-    vec![
-        ModelInfo {
-            id: "default".into(),
-            name: "Claude Code default".into(),
-            description: Some(
-                "Uses the model selected by the installed Claude Code client.".into(),
-            ),
-            context_window: None,
-            supports_effort: true,
-            efforts: cli_reasoning_efforts(),
-        },
-        ModelInfo {
-            id: "fable".into(),
-            name: "Claude Fable alias".into(),
-            description: Some(
-                "Claude Code's current Fable alias; the CLI resolves the exact release.".into(),
-            ),
-            context_window: None,
-            supports_effort: true,
-            efforts: cli_reasoning_efforts(),
-        },
-        ModelInfo {
-            id: "opus".into(),
-            name: "Claude Opus alias".into(),
-            description: Some(
-                "Claude Code's current Opus alias; the CLI resolves the exact release.".into(),
-            ),
-            context_window: None,
-            supports_effort: true,
-            efforts: cli_reasoning_efforts(),
-        },
-        ModelInfo {
-            id: "sonnet".into(),
-            name: "Claude Sonnet alias".into(),
-            description: Some(
-                "Claude Code's current Sonnet alias; the CLI resolves the exact release.".into(),
-            ),
-            context_window: None,
-            supports_effort: true,
-            efforts: cli_reasoning_efforts(),
-        },
-        ModelInfo {
-            id: "claude-sonnet-5-5".into(),
-            name: "Claude Sonnet 5.5".into(),
-            description: Some(
-                "Pins Claude Code to Sonnet 5.5 instead of following the moving Sonnet alias."
-                    .into(),
-            ),
-            context_window: None,
-            supports_effort: true,
-            efforts: cli_reasoning_efforts(),
-        },
-        ModelInfo {
-            id: "haiku".into(),
-            name: "Claude Haiku alias".into(),
-            description: Some(
-                "Claude Code's current Haiku alias; the CLI resolves the exact release.".into(),
-            ),
-            context_window: None,
-            supports_effort: true,
-            efforts: cli_reasoning_efforts(),
-        },
-    ]
-}
-
-fn codex_effort_label(id: &str) -> String {
+fn effort_rank(id: &str) -> usize {
     match id {
-        "low" => "Low Effort".into(),
-        "medium" => "Medium Effort".into(),
-        "high" => "High Effort".into(),
-        "xhigh" => "Extra High Effort".into(),
-        "max" => "Max Effort".into(),
-        "ultra" => "Ultra Effort".into(),
-        other => other.to_string(),
+        "low" => 0,
+        "medium" => 1,
+        "high" => 2,
+        "xhigh" => 3,
+        "max" => 4,
+        _ => 99,
     }
 }
 
-/// "Codex CLI default" first, then every model the installed Codex lists,
-/// with the efforts and default that Codex reports for each.
-fn codex_models(catalog: Option<&[codex::CodexModel]>) -> Vec<ModelInfo> {
-    let mut models = vec![ModelInfo {
-        id: "default".into(),
-        name: "Codex CLI default".into(),
-        description: Some(
-            "Uses the default model selected by the installed Codex CLI and signed-in plan.".into(),
-        ),
-        context_window: None,
-        supports_effort: true,
-        efforts: codex_reasoning_efforts(),
-    }];
-    for model in catalog.unwrap_or_default() {
-        if model.slug == "default" {
-            continue;
-        }
-        models.push(ModelInfo {
-            id: model.slug.clone(),
-            name: model.display_name.clone(),
-            description: model.description.clone(),
-            context_window: model.context_window,
-            supports_effort: !model.efforts.is_empty(),
-            efforts: model
-                .efforts
-                .iter()
-                .map(|effort| EffortInfo {
-                    id: effort.id.clone(),
-                    label: codex_effort_label(&effort.id),
-                    description: effort.description.clone().unwrap_or_default(),
-                    default: model.default_effort.as_deref() == Some(effort.id.as_str()),
-                })
-                .collect(),
-        });
-    }
-    models
-}
-
-async fn codex_catalog(state: &Shared) -> Option<Vec<codex::CodexModel>> {
-    state
-        .codex_catalog
-        .get_or_init(|| async {
-            match codex::find_codex() {
-                Some(program) => codex::discover_models(&program).await,
-                None => None,
-            }
-        })
-        .await
-        .clone()
-}
-
-fn open_model_suggestions(provider: &str) -> Vec<OpenModelInfo> {
-    if provider == "openai-compatible" {
-        open_model_catalog()
-    } else {
-        Vec::new()
-    }
-}
-
-fn local_efforts() -> Vec<EffortInfo> {
-    [
-        ("low", "Quick", "Short reasoning budget; fastest", false),
-        ("medium", "Normal", "Low effort with a ~3K-token reasoning budget, the measured sweet spot for these models", true),
-        ("high", "Deep", "Higher effort with a larger budget, for planning and hard debugging", false),
-        ("max", "Max", "The model's highest level, no budget", false),
-    ]
-    .into_iter()
-    .map(|(id, label, description, default)| EffortInfo {
-        id: id.into(),
-        label: label.into(),
-        description: description.into(),
-        default,
-    })
-    .collect()
-}
-
-/// Models a running engine serves and model files Consilium can start the engine for.
+/// Models a running engine serves and local packages with validated choices.
 async fn local_models(state: &Shared) -> Vec<ModelInfo> {
     let Ok(Route::Local(local)) = state.backend_for("local") else {
         return Vec::new();
     };
+    let catalog = local.models().await;
+    let automatic = grok_chat_core::local::server::LocalModel::automatic(&catalog);
+    let efforts = automatic.map(local_efforts).unwrap_or_default();
+    let window = |model: &grok_chat_core::local::server::LocalModel| {
+        let profile = grok_chat_core::local::profile::profile_for(&model.profile_key());
+        model.catalog_context(profile.context)
+    };
     let mut models = vec![ModelInfo {
         id: "auto".into(),
         name: "Automatic".into(),
-        description: Some("A running engine first, otherwise the first model file found (models with a tuned profile first).".into()),
-        context_window: None,
-        supports_effort: true,
-        efforts: local_efforts(),
+        description: Some(
+            automatic
+                .map(|m| format!("Uses {}", m.name))
+                .unwrap_or_else(|| "No model file here can run yet.".into()),
+        ),
+        context_window: automatic.and_then(window),
+        local: automatic.and_then(|m| m.details()),
+        supports_effort: !efforts.is_empty(),
+        efforts,
     }];
-    for model in local.models().await {
-        let profile = grok_chat_core::local::profile::profile_for(&model.profile_key());
+    for model in catalog {
+        let efforts = local_efforts(&model);
         models.push(ModelInfo {
+            context_window: window(&model),
+            local: model.details(),
             id: model.id,
             name: model.name,
             description: Some(model.description),
-            context_window: Some(u64::from(profile.context)),
-            supports_effort: profile.has_efforts,
-            efforts: if profile.has_efforts {
-                local_efforts()
-            } else {
-                Vec::new()
-            },
+            supports_effort: !efforts.is_empty(),
+            efforts,
         });
     }
     models
@@ -732,6 +831,7 @@ fn current_api_model(provider: &str, state: &Shared) -> Vec<ModelInfo> {
             .and_then(|candidate| {
                 (candidate.context_window > 0).then_some(candidate.context_window)
             }),
+        local: None,
         supports_effort: false,
         efforts: Vec::new(),
     }];
@@ -753,6 +853,7 @@ fn current_api_model(provider: &str, state: &Shared) -> Vec<ModelInfo> {
                 model.note
             )),
             context_window: (model.context_window > 0).then_some(model.context_window),
+            local: None,
             supports_effort: false,
             efforts: Vec::new(),
         });
@@ -789,7 +890,6 @@ fn shell_quote(value: &str) -> String {
 #[cfg(unix)]
 fn find_binary(binary: &str, extra_paths: &[&str]) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("PATH") {
-        // Relative entries would let the launch folder supply the program.
         for dir in std::env::split_paths(&path).filter(|dir| dir.is_absolute()) {
             let candidate = dir.join(binary);
             if candidate.is_file() {
@@ -834,7 +934,6 @@ fn run_gemini_login_helper(antigravity: &Path) -> Result<(), String> {
     let script = find_binary("script", &[])
         .ok_or_else(|| "the `script` pseudo-terminal utility is not installed".to_string())?;
     let browser = preferred_browser_override();
-    let command = shell_quote(&antigravity.display().to_string());
 
     println!("CONSILIUM Gemini sign-in");
     println!(
@@ -843,7 +942,12 @@ fn run_gemini_login_helper(antigravity: &Path) -> Result<(), String> {
     println!("Complete sign-in there, then paste the code here if requested.\n");
 
     let mut login = Command::new(script);
-    login.args(["-qefc", &command, "/dev/null"]);
+    if cfg!(target_os = "macos") {
+        login.args(["-q", "/dev/null"]).arg(antigravity);
+    } else {
+        let command = shell_quote(&antigravity.display().to_string());
+        login.args(["-qefc", &command, "/dev/null"]);
+    }
     if let Some(browser) = browser {
         login.env("BROWSER", browser);
     }
@@ -968,6 +1072,22 @@ fn spawn_terminal(
         )
     );
 
+    #[cfg(target_os = "macos")]
+    {
+        // Terminal runs a `.command` file when it's opened.
+        use std::os::unix::fs::PermissionsExt;
+        let file = std::env::temp_dir().join(format!("{title}.command"));
+        std::fs::write(&file, format!("#!/bin/bash -l\n{script}\n"))
+            .and_then(|()| std::fs::set_permissions(&file, PermissionsExt::from_mode(0o700)))
+            .and_then(|()| Command::new("open").arg(&file).spawn().map(drop))
+            .map_err(|error| format!("Terminal could not be opened: {error}"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    open_terminal(title, cwd, &script)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_terminal(title: &str, cwd: &Path, script: &str) -> Result<(), String> {
     let mut candidates: Vec<(PathBuf, Vec<String>)> = Vec::new();
     for terminal in [
         "alacritty",
@@ -982,7 +1102,7 @@ fn spawn_terminal(
     ] {
         if let (Some(bin), Some(args)) = (
             find_binary(terminal, &[]),
-            terminal_launch_args(terminal, title, cwd, &script),
+            terminal_launch_args(terminal, title, cwd, script),
         ) {
             candidates.push((bin, args));
         }
@@ -1032,6 +1152,12 @@ fn spawn_terminal(
 fn login_provider(provider_id: &str) -> Result<String, String> {
     let cwd = user_home_dir().unwrap_or_else(std::env::temp_dir);
     match provider_id {
+        "grok" => {
+            let grok = grok_chat_core::cli::find_grok()
+                .ok_or_else(|| "Grok CLI is not installed".to_string())?;
+            spawn_terminal("Grok Login", &cwd, &grok, &[OsString::from("login")])?;
+            Ok("Grok login launched.".to_string())
+        }
         "gemini" => {
             let antigravity = gemini::find_gemini().ok_or_else(|| {
                 "Antigravity CLI is not installed. Install it from https://antigravity.google/docs/cli-overview."
@@ -1057,11 +1183,6 @@ fn login_provider(provider_id: &str) -> Result<String, String> {
                 spawn_terminal("Gemini Login", &cwd, &antigravity, &[])?;
                 Ok("Gemini login launched through Google's Antigravity CLI.".to_string())
             }
-        }
-        "grok" => {
-            let grok = cli::find_grok().ok_or_else(|| "Grok CLI is not installed".to_string())?;
-            spawn_terminal("Grok Login", &cwd, &grok, &[OsString::from("login")])?;
-            Ok("Grok login launched.".to_string())
         }
         "claude" => {
             let claude =
@@ -1155,18 +1276,34 @@ fn no_usable_route_message() -> String {
         .to_string()
 }
 
+/// The route the app opens on when `CONSILIUM_DEFAULT_PROVIDER` names no other.
+const START_PROVIDER: &str = "local";
+
+// Keep the desktop picker, automatic routing and saved route validation in sync.
+// Local models can be browsed even before an engine is installed.
+fn provider_catalog() -> Vec<ProviderInfo> {
+    let mut providers = grok_chat_core::providers::provider_catalog();
+    if let Some(local) = providers.iter_mut().find(|p| p.id == START_PROVIDER) {
+        local.available = true;
+    }
+    providers
+}
+
 fn initial_route() -> (String, String, HashMap<String, Route>, Option<String>) {
     // Loading any route also performs the project's safe dotenv discovery. Do
     // this before inspecting provider availability so API-only installations
     // configured in an ignored .env file are represented accurately.
-    let grok_backend = load_backend("grok");
+    let local_backend = load_backend(START_PROVIDER);
     let catalog = provider_catalog();
     let requested_profile = std::env::var("CONSILIUM_ROUTING_PROFILE")
         .ok()
         .filter(|id| routing_profiles().iter().any(|profile| profile.id == *id));
-    // A configured default wins; one that cannot chat now falls through to
-    // the first ready route, local ones first.
-    let requested_provider = std::env::var("CONSILIUM_DEFAULT_PROVIDER").ok();
+    // A configured default wins; otherwise this build opens on the local
+    // agent. One that cannot chat now falls through to the first ready
+    // route, local ones first.
+    let requested_provider = std::env::var("CONSILIUM_DEFAULT_PROVIDER")
+        .ok()
+        .or_else(|| Some(START_PROVIDER.to_string()));
     let startup_routes = catalog.iter().map(StartupRoute::from).collect::<Vec<_>>();
 
     let mut profile = requested_profile.unwrap_or_else(|| "manual".to_string());
@@ -1190,11 +1327,11 @@ fn initial_route() -> (String, String, HashMap<String, Route>, Option<String>) {
     let no_usable_route = provider.is_none();
     let provider = provider.unwrap_or_else(|| {
         profile = "manual".to_string();
-        "grok".to_string()
+        START_PROVIDER.to_string()
     });
 
-    let loaded = if provider == "grok" {
-        grok_backend
+    let loaded = if provider == START_PROVIDER {
+        local_backend
     } else {
         load_backend(&provider)
     };
@@ -1221,6 +1358,8 @@ pub struct Backend {
     state: Arc<Shared>,
     agents: Arc<agents::AgentsState>,
     sink: Sink,
+    activity: Option<ActivitySink>,
+    local_session: Option<(LocalAccess, LocalTuning)>,
     runtime: Arc<tokio::runtime::Runtime>,
 }
 
@@ -1232,9 +1371,21 @@ fn emit(sink: &Sink, request_id: &str, event: StreamEvent) {
 }
 
 /// Frees the request slot, then reports the status it left behind.
-fn finish_request(shared: &Shared, sink: &Sink, request_id: &str) {
-    clear_active_request(&shared.active_request, request_id);
-    sink(BackendEvent::Status(make_status(shared)));
+fn finish_request(
+    shared: &Shared,
+    sink: &Sink,
+    request_id: String,
+    stopped: bool,
+    local: LocalReport,
+) {
+    let status = make_status(shared);
+    clear_active_request(&shared.active_request, &request_id);
+    sink(RequestEvent::Status(RequestEnd {
+        request_id,
+        status,
+        stopped,
+        local: Box::new(local),
+    }));
 }
 
 impl Backend {
@@ -1243,6 +1394,19 @@ impl Backend {
     /// worker thread. Call it before the window opens: reading the
     /// configuration may set environment variables.
     pub fn new(sink: impl Fn(BackendEvent) + Send + Sync + 'static) -> Backend {
+        Self::new_scoped(move |event| {
+            sink(match event {
+                RequestEvent::Chat { request_id, event } => {
+                    BackendEvent::Chat { request_id, event }
+                }
+                RequestEvent::Status(end) => BackendEvent::Status(end.status),
+            })
+        })
+    }
+
+    /// As [`Self::new`], with the request identity and disposition on each
+    /// final status. The native window can safely ignore late completions.
+    pub fn new_scoped(sink: impl Fn(RequestEvent) + Send + Sync + 'static) -> Backend {
         let (selected_provider, routing_profile, backends, config_error) = initial_route();
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -1258,18 +1422,48 @@ impl Backend {
                 routing_profile: Arc::new(Mutex::new(routing_profile)),
                 config_error: Arc::new(Mutex::new(config_error)),
                 active_request: Arc::new(Mutex::new(None)),
-                store: SessionStore::at_default_location(),
+                store: Arc::new(SessionStore::at_default_location()),
                 codex_catalog: Arc::new(tokio::sync::OnceCell::new()),
             }),
             agents: Arc::new(agents::AgentsState::default()),
             sink: Arc::new(sink),
+            activity: None,
+            local_session: None,
             runtime: Arc::new(runtime),
         }
+    }
+
+    /// As [`Self::new_scoped`], with request-tagged Local activity. Keep the
+    /// callback nonblocking. Private previews belong only in live disclosure.
+    /// Local Thought events on this route contain model reasoning alone.
+    pub fn new_monitored(
+        sink: impl Fn(RequestEvent) + Send + Sync + 'static,
+        activity: impl Fn(String, LocalActivity) + Send + Sync + 'static,
+    ) -> Backend {
+        let mut backend = Self::new_scoped(sink);
+        backend.activity = Some(Arc::new(activity));
+        backend
+    }
+
+    /// Only the returned handle carries the open chat's access grant.
+    pub fn with_local_session(&self, access: LocalAccess, tuning: LocalTuning) -> Self {
+        Self {
+            local_session: Some((access, tuning)),
+            ..self.clone()
+        }
+    }
+
+    /// Release only a worker used by this client, under the shared request lock.
+    pub fn release_local_worker(&self) {
+        grok_chat_core::local::shutdown_managed_server();
     }
 
     /// Stops the local engine Consilium started, if any: a local model can
     /// hold most of the GPU. Call it when the app exits.
     pub fn shutdown(&self) {
+        if self.state.selected_provider() == "local" {
+            let _ = self.cancel();
+        }
         grok_chat_core::local::shutdown_managed_server();
     }
 
@@ -1287,9 +1481,29 @@ impl Backend {
         images: Vec<ImageAttachment>,
         agent: bool,
     ) -> Result<(), String> {
+        self.send_chat(
+            request_id,
+            messages,
+            images,
+            agent,
+            None,
+            CancellationToken::new(),
+        )
+    }
+
+    /// The native window owns the token before dispatch. Stop can win even
+    /// while the worker that will register this request is still queued.
+    pub fn send_chat(
+        &self,
+        request_id: String,
+        messages: Vec<Message>,
+        images: Vec<ImageAttachment>,
+        agent: bool,
+        current_id: Option<String>,
+        cancel: CancellationToken,
+    ) -> Result<(), String> {
         let state = &*self.state;
         validate_send_input(&request_id, &messages, &images)?;
-        let cancel = CancellationToken::new();
         {
             let mut active = state
                 .active_request
@@ -1304,12 +1518,23 @@ impl Backend {
             });
         }
 
+        if cancel.is_cancelled() {
+            finish_request(state, &self.sink, request_id, true, LocalReport::default());
+            return Ok(());
+        }
+
         let selected_provider = state.selected_provider();
         let profile_id = state
             .routing_profile
             .lock()
             .expect("routing profile lock poisoned")
             .clone();
+        let local_session = self.local_session.clone();
+        if local_session.is_some() && (selected_provider != "local" || profile_id != "manual") {
+            clear_active_request(&state.active_request, &request_id);
+            return Err("Local access requires the manual Local agent route.".into());
+        }
+
         let catalog = provider_catalog();
         let candidate_ids = if profile_id == "manual" {
             let Some(selected) = catalog
@@ -1322,7 +1547,7 @@ impl Backend {
             if agent && !selected.supports_agent {
                 clear_active_request(&state.active_request, &request_id);
                 return Err(format!(
-                "{} supports Chat mode only. Choose Grok, Claude Code, Codex, Gemini, or an Agent and tools routing profile.",
+                "{} supports Chat mode only. Choose Local agent, Claude Code, Codex, Gemini, or an Agent and tools routing profile.",
                 selected.name
             ));
             }
@@ -1341,6 +1566,12 @@ impl Backend {
                 .map(|candidate| candidate.provider_id)
                 .collect()
         };
+        if messages.len() > MAX_REQUEST_MESSAGES && candidate_ids.iter().any(|id| id != "local") {
+            clear_active_request(&state.active_request, &request_id);
+            return Err(format!(
+                "This route allows up to {MAX_REQUEST_MESSAGES} messages. Start a new chat or select Local only."
+            ));
+        }
         let mut routes = Vec::new();
         let mut load_errors = Vec::new();
         for provider_id in candidate_ids {
@@ -1369,7 +1600,7 @@ impl Backend {
         let session_owner_state = Arc::clone(&state.session_owner_provider);
         let shared = Arc::clone(&self.state);
         let sink = Arc::clone(&self.sink);
-
+        let activity = self.activity.clone();
         self.runtime.spawn(async move {
         let route_count = routes.len();
         let mut last_error = None;
@@ -1378,8 +1609,20 @@ impl Backend {
             if cancel.is_cancelled() {
                 break;
             }
+            let notice = |text: String| {
+                if let Some(observer) = &activity {
+                    observer(request_id.clone(), LocalActivity::Preview(text));
+                } else {
+                    emit(&sink, &request_id, StreamEvent::Thought(text));
+                }
+            };
+            if profile_id != "manual" {
+                if let Some(observer) = &activity {
+                    observer(request_id.clone(), LocalActivity::RouteSelected { provider: provider_id.clone() });
+                }
+            }
             if route_count > 1 {
-                emit(&sink, &request_id, StreamEvent::Thought(format!("Route: {provider_name}\n")));
+                notice(format!("Route: {provider_name}\n"));
             }
             let (route_tx, mut route_rx) = stream_event_channel();
             let transcript_owner = session_owner_state
@@ -1393,6 +1636,20 @@ impl Backend {
                 // than resume a native session that predates the fallback.
                 backend.reset_session();
             }
+            let backend = match backend {
+                Route::Local(mut local) => {
+                    local=local.with_session(local_session.clone());
+                    if let Some(id) = &current_id {
+                        local = local.for_chat(id.clone(), shared.store.clone());
+                    }
+                    if let Some(observer) = activity.clone() {
+                        let id = request_id.clone();
+                        local = local.with_activity(move |event| observer(id.clone(), event));
+                    }
+                    Route::Local(local)
+                }
+                route => route,
+            };
             backend.stream_chat(
                 messages.clone(),
                 images.clone(),
@@ -1405,6 +1662,7 @@ impl Backend {
             let mut terminal_event = false;
             let mut route_failed = false;
             let mut answer_bytes = 0usize;
+            let mut local_report = LocalReport::default();
             while let Some(event) = route_rx.recv().await {
                 match event {
                     StreamEvent::Token(token) => {
@@ -1455,9 +1713,7 @@ impl Backend {
                                 index,
                                 route_count,
                             ) {
-                                emit(&sink, &request_id, StreamEvent::Thought(format!(
-                                            "{provider_name} returned no answer; trying the next fallback.\n"
-                                        )));
+                                notice(format!("{provider_name} returned no answer; trying the next fallback.\n"));
                             } else {
                                 emit(&sink, &request_id, StreamEvent::Error(error));
                             }
@@ -1471,6 +1727,21 @@ impl Backend {
                             .expect("session owner lock poisoned") = Some(provider_id.clone());
                         terminal_event = true;
                         emit(&sink, &request_id, StreamEvent::Finished);
+                        if let Route::Local(local) = &backend {
+                            let (progress, sample) = local.completed_step();
+                            local_report.progress_bytes = progress;
+                            local_report.math = local.math_check().cloned();
+                            if local_report.math.as_ref().is_some_and(|m| m.original.is_some()) {
+                                local_report.revision = sample.map(str::to_owned);
+                            }
+                            if let (Some(question), Some(answer)) =
+                                (messages.last().filter(|m| m.role == "user"), sample)
+                            {
+                                local_report.check = grok_chat_core::local::tools::checks::check(
+                                    &question.content, answer, &cancel,
+                                ).await;
+                            }
+                        }
                         break;
                     }
                     StreamEvent::Error(error) => {
@@ -1484,9 +1755,7 @@ impl Backend {
                             route_count,
                         ) {
                             last_error = Some(error.clone());
-                            emit(&sink, &request_id, StreamEvent::Thought(format!(
-                                        "{provider_name} failed before returning text; trying the next fallback.\n"
-                                    )));
+                            notice(format!("{provider_name} failed before returning text; trying the next fallback.\n"));
                         } else {
                             emit(&sink, &request_id, StreamEvent::Error(error));
                         }
@@ -1494,34 +1763,45 @@ impl Backend {
                     }
                 }
             }
-            if cancel.is_cancelled() {
-                break;
+            // A tool-only first turn can commit local history before any
+            // token sets the owner. Keep it for the scoped retry path.
+            if !saw_answer && matches!(&backend, Route::Local(local) if local.has_retained_context()) {
+                *session_owner_state.lock().expect("session owner lock poisoned") = Some(provider_id.clone());
             }
+            // A terminal event already delivered wins a simultaneous Stop.
             if terminal_event {
+                // A local size violation stops us reading before the producer
+                // has necessarily reaped its command. Keep ownership until
+                // cancellation cleanup drops the sender.
+                if provider_id == "local" && cancel.is_cancelled() {
+                    while route_rx.recv().await.is_some() {}
+                }
                 if route_failed
                     && can_fallback(saw_answer, saw_provider_progress, agent, index, route_count)
                 {
                     continue;
                 }
-                finish_request(&shared, &sink, &request_id);
+                finish_request(&shared, &sink, request_id, false, local_report);
                 return;
+            }
+            if cancel.is_cancelled() {
+                break;
             }
             let error = format!("{provider_name} closed before reporting success or failure");
             last_error = Some(error.clone());
             if can_fallback(saw_answer, saw_provider_progress, agent, index, route_count) {
-                emit(&sink, &request_id, StreamEvent::Thought(format!(
-                            "{provider_name} closed before producing output; trying the next fallback.\n"
-                        )));
+                notice(format!("{provider_name} closed before producing output; trying the next fallback.\n"));
                 continue;
             }
             emit(&sink, &request_id, StreamEvent::Error(error));
-            finish_request(&shared, &sink, &request_id);
+            finish_request(&shared, &sink, request_id, false, LocalReport::default());
             return;
         }
-        if !cancel.is_cancelled() {
+        let stopped = cancel.is_cancelled();
+        if !stopped {
             emit(&sink, &request_id, StreamEvent::Error(last_error.unwrap_or_else(|| "All configured routes failed.".to_string())));
         }
-        finish_request(&shared, &sink, &request_id);
+        finish_request(&shared, &sink, request_id, stopped, LocalReport::default());
     });
 
         Ok(())
@@ -1530,20 +1810,21 @@ impl Backend {
     /// Stops the running reply and waits (up to 30 s) until it has stopped.
     pub fn cancel(&self) -> Result<(), String> {
         let state = &*self.state;
-        let token = state
+        let active = state
             .active_request
             .lock()
             .expect("active request lock poisoned")
             .as_ref()
-            .map(|request| request.cancel.clone());
-        if let Some(token) = token {
-            token.cancel();
+            .cloned();
+        if let Some(request) = active {
+            request.cancel.cancel();
             for _ in 0..1_500 {
                 if state
                     .active_request
                     .lock()
                     .expect("active request lock poisoned")
-                    .is_none()
+                    .as_ref()
+                    .is_none_or(|active| active.request_id != request.request_id)
                 {
                     return Ok(());
                 }
@@ -1555,6 +1836,63 @@ impl Backend {
             );
         }
         Ok(())
+    }
+
+    /// Explicit, in-process inspection of one Local submission. Tool results
+    /// may contain private workspace data. Never persist or forward by default.
+    pub fn local_tool_results(
+        &self,
+        chat_id: &str,
+        submitted: &[Message],
+    ) -> Result<Vec<serde_json::Value>, String> {
+        self.state.with_idle(|| {
+            self.state.with_backend(|route| match route {
+                Route::Local(local) => Ok(local.tool_results(chat_id, submitted)),
+                _ => Err("Tool inspection requires Local agent.".into()),
+            })
+        })
+    }
+
+    /// Inspect or reduce the active Local chat, without starting the model.
+    pub fn local_context(&self, chat_id: &str, compact: bool) -> Result<String, String> {
+        self.state.with_idle(|| {
+            self.state.with_backend(|route| match route {
+                Route::Local(local) => local.context(chat_id, compact),
+                _ => Err("Context controls require Local agent.".into()),
+            })
+        })
+    }
+
+    /// Project a smaller history for this chat. Return message bytes before
+    /// and after a real reduction, or None if nothing could be reduced.
+    pub fn compact_context(&self, chat_id: &str) -> Result<Option<(usize, usize)>, String> {
+        self.state.with_idle(|| {
+            self.state.with_backend(|route| match route {
+                Route::Local(local) => local.compact_context(chat_id),
+                _ => Err("Context controls require Local agent.".into()),
+            })
+        })
+    }
+
+    pub fn local_instructions(&self, command: &str, agent: bool) -> Result<String, String> {
+        self.local_instruction_preview(command, agent)
+            .map(|preview| preview.text)
+    }
+
+    pub fn local_instruction_preview(
+        &self,
+        command: &str,
+        agent: bool,
+    ) -> Result<InstructionPreview, String> {
+        self.state.with_idle(|| {
+            self.state.with_backend(|route| match route {
+                Route::Local(local) => local
+                    .clone()
+                    .with_session(self.local_session.clone())
+                    .instruction_preview(command, agent),
+                _ => Err("Instruction previews require Local agent.".into()),
+            })
+        })
     }
 
     pub fn new_session(&self) -> Result<Status, String> {
@@ -1634,15 +1972,19 @@ impl Backend {
         })
     }
 
+    pub fn list_local_models(&self) -> Vec<ModelInfo> {
+        self.runtime.block_on(local_models(&self.state))
+    }
+
     pub fn list_models(&self) -> Result<Vec<ModelInfo>, String> {
         let state = &*self.state;
         let provider = state.selected_provider();
         Ok(match provider.as_str() {
-            "grok" => grok_models(),
             "gemini" => gemini_models(),
             "claude" => claude_models(),
             "codex" => codex_models(self.runtime.block_on(codex_catalog(state)).as_deref()),
-            "local" => self.runtime.block_on(local_models(state)),
+            "local" => self.list_local_models(),
+            "grok" => grok_models(),
             _ => current_api_model(&provider, state),
         })
     }
@@ -1808,6 +2150,19 @@ impl Backend {
 
     pub fn delete_session(&self, id: &str) -> Result<(), String> {
         self.state.store.delete(id)
+    }
+
+    pub fn delete_for_undo(&self, id: &str) -> Result<DeletedSession, String> {
+        self.state.with_idle(|| {
+            self.state
+                .store
+                .remove(id)?
+                .ok_or_else(|| "Chat not found.".into())
+        })
+    }
+
+    pub fn undo_delete(&self, deleted: DeletedSession) -> Result<(), String> {
+        self.state.store.undo(deleted)
     }
 
     pub fn session_store_health(&self) -> SessionStoreHealth {
@@ -2095,6 +2450,10 @@ mod tests {
         assert!(validate_send_input("request_123", std::slice::from_ref(&message), &[]).is_ok());
         assert!(validate_send_input("bad request", std::slice::from_ref(&message), &[]).is_err());
         assert!(validate_send_input("request", &[], &[]).is_err());
+        let mut long = vec![message.clone(); sessions::MAX_MESSAGES_PER_SESSION - 1];
+        assert!(validate_send_input("long", &long, &[]).is_ok());
+        long.push(message.clone());
+        assert!(validate_send_input("long", &long, &[]).is_err());
 
         let unsupported = Message {
             role: "tool".to_string(),
@@ -2141,7 +2500,10 @@ mod tests {
 
     #[test]
     fn restoring_a_chat_clears_every_cached_native_session_first() {
-        let grok = Route::Cli(cli::CliBackend::new(PathBuf::from("grok"), None));
+        let grok = Route::Cli(grok_chat_core::cli::CliBackend::new(
+            PathBuf::from("grok"),
+            None,
+        ));
         let claude = Route::Claude(claude::ClaudeBackend::new(PathBuf::from("claude"), None));
         let codex = Route::Codex(codex::CodexBackend::new(PathBuf::from("codex"), None));
 

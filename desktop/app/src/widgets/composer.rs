@@ -1,7 +1,7 @@
 //! The message field. wisp's text field does the editing; this wraps it so
 //! Enter sends and Shift+Enter starts a new line (wisp's multi-line field
 //! sends on Ctrl+Enter, which still works), and so the field grows with
-//! what is typed, up to eight lines, then scrolls.
+//! what is typed, up to ten lines on a tall window, then scrolls.
 
 use super::FOCUS_TOKEN;
 use crate::tokens::*;
@@ -13,7 +13,10 @@ use wisp::ui::access::Access;
 use wisp::ui::widgets::TextInput;
 use wisp::ui::{AccessCx, Constraints, Element, EventCx, LayoutCx, PaintCx, Widget};
 
-const MAX_LINES: usize = 8;
+const MAX_LINES: usize = 10;
+// The parent has already subtracted model controls and open panels.
+// Keep the toolbar, conversation header and recent messages in view.
+const RESERVED: f32 = CONTROL + S2 + 72.0 + 132.0;
 
 pub struct ChatInput<M> {
     inner: TextInput<M>,
@@ -83,12 +86,13 @@ impl<M: Clone> Widget<M> for ChatInput<M> {
         } else {
             self.value.clone()
         };
+        let room = ((bc.max.h - RESERVED - 14.0) / cx.fonts.line_height(&st)) as usize;
         let lines = cx
             .fonts
             .layout(&shown, &st, Some((width - 20.0).max(1.0)))
             .lines
             .len()
-            .clamp(1, MAX_LINES);
+            .clamp(1, room.clamp(1, MAX_LINES));
         let inner = std::mem::replace(&mut self.inner, TextInput::new(""));
         self.inner = inner.multiline(lines);
         let s = self.inner.layout(cx, bc);
@@ -101,13 +105,10 @@ impl<M: Clone> Widget<M> for ChatInput<M> {
             cx.request_timer(Duration::ZERO, FOCUS_TOKEN);
         }
         self.inner.paint(cx, size);
-        // At rest the field is a ruled line under the words; under the
-        // pointer and with the keyboard in it, wisp's box shows.
+        // Keep a visible outline at rest. Wisp paints its own focus ring.
         if !cx.is_focused() && !cx.is_hovered() {
             let r = Rect::from_origin_size(Point::ZERO, size);
-            cx.painter.border(r, Radii::all(RADIUS), 1.0, GROUND);
-            cx.painter
-                .fill(Rect::new(0.0, size.h - 1.0, size.w, 1.0), Radii::ZERO, EDGE);
+            cx.painter.border(r, Radii::all(RADIUS), 1.0, EDGE);
         }
         if let Some(motion) = self.live {
             let rule = Rect::new(0.0, size.h - 1.0, size.w, 1.0);

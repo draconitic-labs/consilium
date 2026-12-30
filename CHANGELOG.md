@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+Consilium is now one native program. The earlier versions were a web page in a frame.
+
+- One 18 MB file with no browser engine inside. It needs no WebView2 on Windows and no WebKitGTK or GTK on Linux.
+- First builds for macOS and for Linux on ARM.
+- **Local agent** lists what Ollama, LM Studio, llama.cpp, vLLM, Jan, KoboldCpp, GPT4All and text-generation-webui are serving, by name. No address or model ID to type in.
+- It finds GGUF files in `~/models` and in the folders of LM Studio, Ollama, Jan, llama.cpp and Hugging Face, and starts `llama-server` for the one you pick. [Basalt](https://github.com/jesdga95/basalt) packs work the same way.
+- Local answers show the model, the context window, tokens in and out and the speed.
+- Local models can read and edit files in a folder you choose. Commands run in a sandbox on Linux.
+- **Agents** shows the Claude Code and Codex sessions running on this computer (Linux).
+- Formulas are drawn as formulas.
+- Saved chats and settings from 0.2.0 carry over.
+
+Changed or gone: the Windows MSI (use the setup program, and uninstall the MSI first if you have it), the routing profiles panel, and WebGL settings.
+
 ## 0.2.0 — 2026-11-08
 
 - New desktop look: a true-black layout with a WebGL particle field behind the conversation. The field forms an iris on an empty chat, follows each request (thinking, writing, errors), and takes the colour of the selected provider family. Message text, the composer and dialogs sit on opaque black so particles never pass behind text.
@@ -22,4 +38,4 @@
 - Keep terminal rendering responsive for long Unicode combining sequences.
 - Patch rustls, update lru/chacha20, and harden dependency and release workflows.
 - Clear later RustSec advisories by updating rustls, rustls-webpki and quinn-proto, and update Tauri to 2.12.
-- Name Draconitic Labs as publisher, with the project page at https://ai.draconitic.com/consilium. The application ID `com.flintglade.consilium` and the Windows `Flintglade\Consilium` data folders are unchanged.
+- Name Draconitic Labs as publisher, with the project page at https://draconitic.com/consilium/. The application ID `com.flintglade.consilium` and the Windows `Flintglade\Consilium` data folders are unchanged.

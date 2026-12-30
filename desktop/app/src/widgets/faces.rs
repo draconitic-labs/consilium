@@ -1,9 +1,10 @@
-//! Registers Consilium's display face with the window's fonts, once, before
+//! Registers Consilium's faces with the window's fonts, once, before
 //! anything below it lays out. wisp builds its font set itself, so the
-//! root of the view adds the face on its first layout; the family it gets
-//! is `tokens::DISPLAY`, the first one added after wisp's sans and mono.
+//! root of the view adds them on its first layout; the display face gets
+//! `tokens::DISPLAY`, the first family added after wisp's sans and mono.
+//! Inter comes along because a system may have no font wisp can use.
 
-use crate::tokens::{DISPLAY, DISPLAY_FONT};
+use crate::tokens::{DISPLAY, DISPLAY_FONT, TEXT_FONT, TEXT_FONT_STRONG};
 use wisp::geom::{Point, Size};
 use wisp::text::Font;
 use wisp::ui::{Constraints, Element, LayoutCx, Widget};
@@ -33,6 +34,11 @@ impl<M> Widget<M> for Faces<M> {
             if let Ok(font) = Font::from_bytes(DISPLAY_FONT, 0) {
                 let id = cx.fonts.add_family(font, None);
                 debug_assert_eq!(id, DISPLAY, "the display face is the first family added");
+            }
+            if let Ok(font) = Font::from_bytes(TEXT_FONT, 0) {
+                let strong = Font::from_bytes(TEXT_FONT_STRONG, 0).ok();
+                let id = cx.fonts.add_family(font, strong);
+                cx.fonts.set_default(id);
             }
             cx.state::<Added>().0 = true;
         }

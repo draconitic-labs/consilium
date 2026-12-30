@@ -10,6 +10,7 @@ pub mod dock;
 pub mod faces;
 pub mod field_view;
 pub mod follow;
+mod math;
 pub mod menu;
 pub mod overlay;
 pub mod pill;
@@ -27,6 +28,28 @@ use wisp::ui::PaintCx;
 
 /// Timer token a widget uses to take keyboard focus a frame after it asks.
 pub const FOCUS_TOKEN: u64 = 0x636f_6e73_666f_6375;
+
+/// Keep a single-line caption inside its allocated width. Expose the
+/// complete identifier to assistive technology even when abbreviated.
+pub fn caption<M: 'static>(value: &str) -> wisp::ui::Element<M> {
+    use wisp::geom::Size;
+    use wisp::ui::access::{Access, Role};
+    use wisp::ui::{AccessCx, Constraints, Element, LayoutCx, Widget};
+    struct Caption(String, TextLayout);
+    impl<M> Widget<M> for Caption {
+        fn layout(&mut self, cx: &mut LayoutCx, bc: Constraints) -> Size {
+            self.1 = fit(cx.fonts, &self.0, &mono(SIZE_XS), bc.max.w.max(1.0));
+            bc.constrain(self.1.size)
+        }
+        fn paint(&self, cx: &mut PaintCx, _: Size) {
+            cx.painter.text(&self.1, Point::ZERO, INK_3);
+        }
+        fn access(&self, _: &AccessCx) -> Access {
+            Access::new(Role::Label).name(self.0.clone())
+        }
+    }
+    Element::new(Caption(value.into(), TextLayout::default()))
+}
 
 pub fn style(size: f32, weight: Weight) -> TextStyle {
     TextStyle {
@@ -153,6 +176,10 @@ pub enum Glyph {
     Close,
     Clip,
     Copy,
+    Thought,
+    Activity,
+    Details,
+    Context(Option<u8>),
 }
 
 pub const GLYPH: f32 = 16.0;
@@ -161,6 +188,54 @@ pub fn draw_glyph(cx: &mut PaintCx, g: Glyph, at: Point, color: wisp::Color) {
     let (x, y) = (at.x, at.y);
     let mut p = Path::new();
     match g {
+        Glyph::Activity => {
+            p.move_to(x + 2.0, y + 4.0)
+                .line_to(x + 6.0, y + 8.0)
+                .line_to(x + 2.0, y + 12.0);
+            p.move_to(x + 8.0, y + 12.0).line_to(x + 14.0, y + 12.0);
+        }
+        Glyph::Details => {
+            for (offset, top) in [(3.0, 9.0), (8.0, 3.0), (13.0, 6.0)] {
+                p.move_to(x + offset, y + top).line_to(x + offset, y + 13.0);
+            }
+        }
+        Glyph::Thought => {
+            p.move_to(x + 5.5, y + 11.0)
+                .cubic_to(x + 0.6, y + 11.0, x, y + 5.4, x + 4.2, y + 5.0)
+                .cubic_to(x + 4.4, y + 1.6, x + 9.7, y + 0.7, x + 11.0, y + 4.4)
+                .cubic_to(x + 15.5, y + 4.3, x + 16.0, y + 11.0, x + 11.0, y + 11.0)
+                .line_to(x + 8.5, y + 11.0);
+            for (dx, dy) in [(6.5, 13.0), (3.7, 14.4)] {
+                cx.painter.fill(
+                    Rect::new(x + dx - 0.9, y + dy - 0.9, 1.8, 1.8),
+                    Radii::all(0.9),
+                    color,
+                );
+            }
+        }
+        Glyph::Context(percent) => {
+            cx.painter.border(
+                Rect::new(x + 1.0, y + 1.0, 14.0, 14.0),
+                Radii::all(7.0),
+                2.0,
+                if percent.is_some() { EDGE } else { INK_3 },
+            );
+            let Some(n) = percent else { return };
+            if n == 0 {
+                return;
+            }
+            p.move_to(x + 8.0, y + 2.0);
+            for i in 1..=n {
+                let angle = std::f32::consts::TAU * f32::from(i) / 100.0;
+                p.line_to(x + 8.0 + 6.0 * angle.sin(), y + 8.0 - 6.0 * angle.cos());
+            }
+            cx.painter.path(
+                &Rc::new(p),
+                Some((2.0, LineCap::Round)),
+                if n >= 90 { ATTENTION } else { CORONA },
+            );
+            return;
+        }
         Glyph::Plus => {
             p.move_to(x + 8.0, y + 3.5).line_to(x + 8.0, y + 12.5);
             p.move_to(x + 3.5, y + 8.0).line_to(x + 12.5, y + 8.0);

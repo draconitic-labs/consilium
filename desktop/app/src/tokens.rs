@@ -18,7 +18,7 @@
 //!              the current place, chat and agent, keyboard focus, the one
 //!              filled button, the route's station on the orbit. Live things
 //!              carry a lit dot (a dot with a glow), drawn only while live.
-//!   ATTENTION  something waits for you (an agent waiting for an answer);
+//!   ATTENTION  something waits for you;
 //!              WRONG, it did not happen. Both always come with words.
 //! Vendors have no colour, in the interface or in the art.
 //! The art is the field's: a web of neurons across the whole window on true
@@ -28,7 +28,7 @@
 //! between them stays black. A saturated red is a dark light, so the art
 //! glows without greying the ground or matching the cool white words. It
 //! fires all the time, faster while there is work. When you set an
-//! agent to work (sends a prompt, opens an agent) the field surges for a
+//! agent to work (send a prompt, open an agent) the field surges for a
 //! few seconds: a cascade of firing from its centre, the particles boil and
 //! swirl, and every colour swings to the corona's violet blue (the colour
 //! of what is live) and back. On an empty chat the
@@ -41,17 +41,14 @@
 //! meaning nothing) heads a conversation and an agent's feed with its state
 //! in words beside it.
 //! Faces: Michroma, a wide display face, for the name and the small capital
-//! labels that name a region; the system sans (Inter) for everything read;
+//! labels that name a region; Inter for everything read;
 //! the system mono for code, paths and the terminal. Sizes 11 (labels), 12,
 //! 13, 15, 18 and 28 (the name on an empty chat); 15 is reading size, 13 the
 //! controls.
 //! Spacing in steps of 4. Controls 32 px tall, corners 2, floating 3.
 //! What moves: the field; controls answer at once. Region labels are wide
-//! capitals and live things glow, against the usual rule for tools, because
-//! the interface is drawn in light over the art rather than on panels. The
-//! plate, the orbits and the corner marks give the art a craft layer of its
-//! own. The surge marks the moment work starts, in the colour of what is
-//! live.
+//! capitals and live things glow, against the usual rule for tools. Faint
+//! light in the field is cut to black.
 
 use wisp::prelude::*;
 
@@ -73,7 +70,7 @@ pub const INK: Color = Color::hex(0xedf0f7);
 pub const INK_2: Color = Color::hex(0xb6bccb);
 pub const INK_3: Color = Color::hex(0x959cad);
 
-/// Live and chosen (the corona).
+/// Live and chosen.
 pub const CORONA: Color = Color::hex(0xa9b8ff);
 /// The filled button under the pointer, and pressed.
 pub const CORONA_HOVER: Color = Color::hex(0xc4cfff);
@@ -89,11 +86,13 @@ pub const ATTENTION: Color = Color::hex(0xffb86b);
 /// Did not happen.
 pub const WRONG: Color = Color::hex(0xf68482);
 
-// Faces. The display face is registered when the window first lays out
-// (see `widgets::faces`); it is the first family added after wisp's own
-// sans and mono, so its id is fixed.
+// Faces, registered when the window first lays out (see `widgets::faces`).
+// The display face is the first family added after wisp's own sans and
+// mono, so its id is fixed. Inter takes the place of the system's sans.
 pub const DISPLAY: wisp::text::FamilyId = wisp::text::FamilyId(2);
 pub const DISPLAY_FONT: &[u8] = include_bytes!("../fonts/Michroma-Regular.ttf");
+pub const TEXT_FONT: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
+pub const TEXT_FONT_STRONG: &[u8] = include_bytes!("../fonts/Inter-SemiBold.ttf");
 
 // Type scale.
 /// Michroma capitals that name a region.

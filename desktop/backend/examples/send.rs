@@ -1,4 +1,6 @@
-//! Sends one message through the backend and prints what comes back:
+//! Sends one message through the backend and prints what comes back. For
+//! local models it first lists what this computer has. It ends with an error
+//! code when no answer came, so it can check a setup:
 //! `cargo run -p consilium-backend --example send -- <provider> [model] [prompt]`.
 
 use std::sync::mpsc;
@@ -20,6 +22,12 @@ fn main() {
     });
     let status = backend.set_provider(&provider).expect("set provider");
     println!("provider {} · model {}", status.provider, status.model);
+    if provider == "local" {
+        for m in backend.list_local_models() {
+            let about = m.description.unwrap_or_default();
+            println!("found {} · {} · {about}", m.id, m.name);
+        }
+    }
     if let Some(model) = model {
         let status = backend.set_model(&model).expect("set model");
         println!("model {}", status.model);
@@ -38,6 +46,7 @@ fn main() {
         .expect("send");
     let (mut tokens, mut thoughts, mut first) = (0usize, 0usize, None);
     let mut answer = String::new();
+    let mut failed = false;
     loop {
         match rx
             .recv_timeout(Duration::from_secs(600))
@@ -58,7 +67,10 @@ fn main() {
                         }
                     }
                     StreamEvent::Finished => println!("finished"),
-                    StreamEvent::Error(error) => println!("error: {error}"),
+                    StreamEvent::Error(error) => {
+                        failed = true;
+                        println!("error: {error}");
+                    }
                 }
             }
             BackendEvent::Status(status) => {
@@ -79,4 +91,5 @@ fn main() {
     // A second request is accepted once the first has finished.
     assert!(backend.cancel().is_ok());
     backend.shutdown();
+    std::process::exit(i32::from(failed || answer.trim().is_empty()));
 }

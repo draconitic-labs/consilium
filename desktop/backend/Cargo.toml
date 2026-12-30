@@ -1,10 +1,10 @@
 [package]
 name = "consilium-backend"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Draconitic Labs <support@draconitic.com>"]
-homepage = "https://ai.draconitic.com/consilium"
+homepage = "https://draconitic.com/consilium/"
 repository = "https://github.com/draconitic-labs/consilium"
 description = "Consilium's app logic without a window: providers, models, sending, sessions and agents"
 publish = false

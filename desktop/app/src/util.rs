@@ -1,12 +1,12 @@
 //! Small things the app needs that wisp and std do not have.
 
 use crate::app::{Attachment, Msg};
-use crate::backend::{BackendEvent, StreamEvent};
+use crate::backend::{RequestEvent, StreamEvent, WindowEvent};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use wisp::Proxy;
 
@@ -45,33 +45,33 @@ pub fn uuid() -> String {
 
 /// Streamed events come in small pieces; batch them for about 25 ms so the
 /// window rebuilds a few dozen times a second, not once per token.
-pub fn forward_events(rx: Receiver<BackendEvent>, proxy: Proxy<Msg>) {
-    while let Ok(first) = rx.recv() {
-        let mut batch = vec![first];
-        let until = Instant::now() + Duration::from_millis(25);
-        loop {
-            // Anything but a token or thought goes out at once.
-            let last_is_piece = matches!(
-                batch.last(),
-                Some(BackendEvent::Chat {
-                    event: StreamEvent::Token(_) | StreamEvent::Thought(_),
-                    ..
-                })
-            );
-            if !last_is_piece {
-                break;
-            }
-            match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
-                Ok(e) => batch.push(e),
-                Err(RecvTimeoutError::Timeout) => break,
-                Err(RecvTimeoutError::Disconnected) => {
-                    proxy.send(Msg::Events(batch));
-                    return;
-                }
-            }
-        }
+pub fn forward_events(rx: Receiver<WindowEvent>, proxy: Proxy<Msg>) {
+    while let Some(batch) = next_batch(&rx) {
         proxy.send(Msg::Events(batch));
     }
+}
+
+fn next_batch(rx: &Receiver<WindowEvent>) -> Option<Vec<WindowEvent>> {
+    let mut batch = vec![rx.recv().ok()?];
+    let until = Instant::now() + Duration::from_millis(25);
+    // A zero-time receive still succeeds while the queue stays full. Yield
+    // to the window at the deadline or after a burst of very small deltas.
+    while batch.len() < 256
+        && matches!(
+            batch.last(),
+            Some(WindowEvent::Reply(RequestEvent::Chat {
+                event: StreamEvent::Token(_) | StreamEvent::Thought(_),
+                ..
+            }))
+        )
+    {
+        let wait = until.checked_duration_since(Instant::now());
+        let Some(event) = wait.and_then(|t| rx.recv_timeout(t).ok()) else {
+            break;
+        };
+        batch.push(event);
+    }
+    Some(batch)
 }
 
 /// Grok's headless agent sometimes opens a chat reply with a line about
@@ -153,12 +153,13 @@ const MAX_TOTAL: u64 = 24 * 1024 * 1024;
 const MAX_IMAGE: u64 = 20 * 1024 * 1024;
 const MAX_TEXT: u64 = 512 * 1024;
 
-/// Reads files for a message with the old window's limits: twelve files,
-/// 24 MB together, images up to 20 MB, text files up to 512 KB.
+/// The long document worker measures encoded requests against its own
+/// byte ceiling, including templates, instructions, escaping and history.
 pub fn read_attachments(
     paths: Vec<PathBuf>,
     have: usize,
     mut bytes: u64,
+    document: bool,
 ) -> Vec<Result<Attachment, String>> {
     let mut out = Vec::new();
     let mut count = have;
@@ -173,12 +174,9 @@ pub fn read_attachments(
                     "{name}: one message takes at most {MAX_FILES} files."
                 ));
             }
-            let meta = std::fs::metadata(&p).map_err(|e| format!("{name}: {e}"))?;
-            // Not a device, pipe or socket, which could block or never end.
-            if !meta.is_file() {
-                return Err(format!("{name} is not a regular file."));
-            }
-            let size = meta.len();
+            let size = std::fs::metadata(&p)
+                .map_err(|e| format!("{name}: {e}"))?
+                .len();
             if bytes + size > MAX_TOTAL {
                 return Err(format!(
                     "{name}: files on one message may be at most 24 MB together."
@@ -199,7 +197,7 @@ pub fn read_attachments(
                 if size > MAX_IMAGE {
                     return Err(format!("{name}: images may be at most 20 MB."));
                 }
-                let data = read_at_most(&p, MAX_IMAGE).map_err(|e| format!("{name}: {e}"))?;
+                let data = read_at_most(&p, size).map_err(|e| format!("{name}: {e}"))?;
                 return Ok(Attachment {
                     kind: "image".into(),
                     name: name.clone(),
@@ -208,10 +206,14 @@ pub fn read_attachments(
                     data: base64(&data),
                 });
             }
-            if size > MAX_TEXT {
-                return Err(format!("{name}: text files may be at most 512 KB."));
+            let max_text = if document { 4 * 1024 * 1024 } else { MAX_TEXT };
+            if size > max_text {
+                return Err(format!(
+                    "{name}: text files may be at most {} KiB.",
+                    max_text / 1024
+                ));
             }
-            let data = read_at_most(&p, MAX_TEXT).map_err(|e| format!("{name}: {e}"))?;
+            let data = read_at_most(&p, size).map_err(|e| format!("{name}: {e}"))?;
             let text = String::from_utf8(data)
                 .map_err(|_| format!("{name} is neither text nor an image Consilium can send."))?;
             Ok(Attachment {
@@ -229,20 +231,6 @@ pub fn read_attachments(
         out.push(r);
     }
     out
-}
-
-/// Reads a file that was checked to be under `limit`, and refuses it if it
-/// grew past that since.
-fn read_at_most(path: &std::path::Path, limit: u64) -> std::io::Result<Vec<u8>> {
-    use std::io::Read;
-    let mut data = Vec::new();
-    std::fs::File::open(path)?
-        .take(limit + 1)
-        .read_to_end(&mut data)?;
-    if data.len() as u64 > limit {
-        return Err(std::io::Error::other("the file grew past the size limit"));
-    }
-    Ok(data)
 }
 
 /// How long ago, as the old list said it: now, 5m, 3h, 2d.
@@ -311,9 +299,51 @@ pub fn short_path(p: &str) -> String {
     }
 }
 
+/// Reads a file that was checked to be under `limit`, and refuses it if it
+/// grew past that since.
+fn read_at_most(path: &std::path::Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut data = Vec::new();
+    std::fs::File::open(path)?
+        .take(limit + 1)
+        .read_to_end(&mut data)?;
+    if data.len() as u64 > limit {
+        return Err(std::io::Error::other("the file grew past the size limit"));
+    }
+    Ok(data)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queued_bursts_yield_before_a_terminal_event_without_losing_tokens() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        for i in 0..500 {
+            tx.send(WindowEvent::Reply(RequestEvent::Chat {
+                request_id: "a".into(),
+                event: StreamEvent::Token(i.to_string()),
+            }))
+            .unwrap();
+        }
+        tx.send(WindowEvent::Reply(RequestEvent::Chat {
+            request_id: "a".into(),
+            event: StreamEvent::Finished,
+        }))
+        .unwrap();
+        drop(tx);
+        let batches: Vec<_> = std::iter::from_fn(|| next_batch(&rx)).collect();
+        assert!(batches.len() > 1);
+        assert_eq!(batches.iter().map(Vec::len).sum::<usize>(), 501);
+        assert!(matches!(
+            batches.last().unwrap().last(),
+            Some(WindowEvent::Reply(RequestEvent::Chat {
+                event: StreamEvent::Finished,
+                ..
+            }))
+        ));
+    }
 
     #[test]
     fn base64_matches_known_values() {
@@ -338,6 +368,29 @@ mod tests {
             strip_preamble("Checkingly fine.\nok"),
             "Checkingly fine.\nok"
         );
+    }
+
+    #[test]
+    fn only_document_profiles_read_large_text_attachments() {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(format!("{}.txt", uuid()));
+        let mut file = std::fs::File::create_new(&path).unwrap();
+        let text = " a".repeat(1_001_472);
+        file.write_all(text.as_bytes()).unwrap();
+        let read = |document| {
+            read_attachments(vec![path.clone()], 0, 0, document)
+                .pop()
+                .unwrap()
+        };
+        let ordinary = read(false);
+        let document = read(true);
+        file.set_len(4 * 1024 * 1024 + 1).unwrap();
+        let oversized = read(true);
+        drop(file);
+        std::fs::remove_file(path).unwrap();
+        assert!(ordinary.is_err());
+        assert_eq!(document.unwrap().data, text);
+        assert!(oversized.is_err());
     }
 
     #[test]

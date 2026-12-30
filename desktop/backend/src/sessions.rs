@@ -4,16 +4,17 @@
 
 use std::collections::HashSet;
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use grok_chat_core::local::ActionStore;
 use serde::{Deserialize, Serialize};
 
 const MAX_SESSION_FILE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SESSIONS: usize = 2_000;
-const MAX_MESSAGES_PER_SESSION: usize = 1_024;
+pub(super) const MAX_MESSAGES_PER_SESSION: usize = 1_024;
 const MAX_SESSION_ID_BYTES: usize = 256;
 const MAX_TITLE_BYTES: usize = 1_024;
 const MAX_PROVIDER_SESSION_BYTES: usize = 4 * 1024;
@@ -35,10 +36,41 @@ pub struct StoredMessage {
     pub content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<String>,
+    /// Optional display data from an earlier reply. Never part of a request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<Box<TurnStats>>,
+    /// Only the accepted answer in content is sent back to the model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub math: Option<crate::MathCheck>,
     /// Display-only metadata. File/image bytes and transient text-file bodies
     /// are intentionally absent from the durable session format.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<StoredAttachment>,
+}
+
+/// Fixed-size, numeric observations only. Token counts describe the final
+/// generation step. Never persist tool arguments, results or engine paths here.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TurnStats {
+    pub elapsed_ms: u64,
+    /// Measured by the client, including worker startup and transport.
+    pub first_text_ms: Option<u64>,
+    pub request_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decode_tenths: Option<u64>,
+    pub steps: u32,
+    pub window: Option<u64>,
+    pub prompt: Option<u64>,
+    pub cached: Option<u64>,
+    pub output: Option<u64>,
+    pub reasoning: Option<u64>,
+    pub completed: u32,
+    pub failed: u32,
+    pub skipped: u32,
+    pub compactions: u32,
+    pub last_compaction: Option<[usize; 2]>,
+    pub unchanged: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -61,6 +93,26 @@ pub struct StoredSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<StoredRuntime>,
     pub messages: Vec<StoredMessage>,
+}
+
+/// A short-lived native Undo payload. A receipt must stay with precisely
+/// the transcript removed under the store lock, never in its saved JSON.
+#[derive(Clone)]
+pub struct DeletedSession {
+    session: StoredSession,
+    receipt: Option<Vec<u8>>,
+}
+
+impl DeletedSession {
+    pub fn transcript(&self) -> &StoredSession {
+        &self.session
+    }
+}
+
+impl std::fmt::Debug for DeletedSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeletedSession").finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -90,6 +142,15 @@ pub struct SessionMeta {
 pub struct SessionStore {
     path: PathBuf,
     lock: Mutex<()>,
+    // Single foreground send. A lost terminal event, process exit or failed
+    // save leaves the private action receipt on disk for the next retry.
+    awaiting_save: Mutex<Option<Answered>>,
+}
+
+struct Answered {
+    chat: String,
+    count: usize,
+    digest: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -147,6 +208,7 @@ impl SessionStore {
         Self {
             path: base.join("sessions.json"),
             lock: Mutex::new(()),
+            awaiting_save: Mutex::new(None),
         }
     }
 
@@ -279,6 +341,17 @@ impl SessionStore {
                         session.id,
                         MAX_MESSAGE_THINKING_BYTES / 1024 / 1024
                     ));
+                }
+                if let Some(check) = &message.math {
+                    if message.role != "assistant"
+                        || check.detail.len() > 2048
+                        || check.original.as_ref().is_some_and(|s| {
+                            s.len() > grok_chat_core::local::tools::checks::MATH_LIMIT
+                                || check.status != crate::MathStatus::Verified
+                        })
+                    {
+                        return Err("invalid symbolic check in saved session".into());
+                    }
                 }
                 if message.attachments.len() > MAX_ATTACHMENTS_PER_MESSAGE {
                     return Err(format!(
@@ -478,17 +551,77 @@ impl SessionStore {
         let _guard = self.lock.lock().expect("store lock poisoned");
         session.updated_ms = now_ms();
         let mut sessions = self.read_all()?;
+        let mut pending = self.awaiting_save.lock().expect("receipt lock poisoned");
+        let confirmed = pending.as_ref().is_some_and(|p| {
+            p.chat == session.id
+                && p.count == session.messages.len()
+                && session.messages.last().is_some_and(|m| {
+                    m.role == "assistant"
+                        && grok_chat_core::local::receipt_key(&m.content) == p.digest
+                })
+        });
         match sessions.iter_mut().find(|s| s.id == session.id) {
             Some(existing) => *existing = session,
             None => sessions.push(session),
         }
-        self.write_all(&sessions)
+        self.write_all(&sessions)?;
+        if confirmed {
+            let chat = &pending.as_ref().unwrap().chat;
+            self.write_receipt(chat, None)?;
+            *pending = None;
+        }
+        Ok(())
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
+        self.remove(id).map(drop)
+    }
+
+    pub(super) fn remove(&self, id: &str) -> Result<Option<DeletedSession>, String> {
         let _guard = self.lock.lock().expect("store lock poisoned");
         let mut sessions = self.read_all()?;
-        sessions.retain(|s| s.id != id);
+        let removed = sessions
+            .iter()
+            .position(|s| s.id == id)
+            .map(|i| sessions.remove(i));
+        self.write_all(&sessions)?;
+        let mut pending = self.awaiting_save.lock().expect("receipt lock poisoned");
+        if pending.as_ref().is_some_and(|p| p.chat == id) {
+            *pending = None;
+        }
+        // The delete has committed. Never lose Undo on a cleanup error.
+        // If the receipt is unreadable, leave it in place to fail closed.
+        let receipt = match self.read(id) {
+            Ok(data) => {
+                let _ = self.write_receipt(id, None);
+                data
+            }
+            Err(_) => None,
+        };
+        Ok(removed.map(|session| DeletedSession { session, receipt }))
+    }
+
+    pub(super) fn undo(&self, mut deleted: DeletedSession) -> Result<(), String> {
+        let _guard = self.lock.lock().expect("store lock poisoned");
+        let mut sessions = self.read_all()?;
+        let id = &deleted.session.id;
+        if sessions.iter().any(|s| &s.id == id) {
+            return Err("A newer copy of this chat exists. Undo did not replace it.".into());
+        }
+        // Publish protection before the transcript. A failed save can leave
+        // a redundant receipt, never an unprotected continuation.
+        let _pending = self.awaiting_save.lock().expect("receipt lock poisoned");
+        if let Some(receipt) = deleted.receipt {
+            match self.read(id)? {
+                Some(current) if current != receipt => {
+                    return Err("Newer local activity prevents restoring this chat.".into());
+                }
+                Some(_) => {}
+                None => self.write_receipt(id, Some(&receipt))?,
+            }
+        }
+        deleted.session.updated_ms = now_ms();
+        sessions.push(deleted.session);
         self.write_all(&sessions)
     }
 
@@ -513,6 +646,152 @@ impl SessionStore {
             .map_err(|error| format!("session backup could not be restored: {error}"))?;
         Self::atomic_write(&self.path, &raw)?;
         Ok(sessions.len())
+    }
+}
+
+const ACTION_BYTES: usize = 64 * 1024;
+
+impl SessionStore {
+    fn receipt(&self, id: &str, create: bool) -> Result<Option<PathBuf>, String> {
+        let dir = self.path.with_file_name("local-actions");
+        if create {
+            let mut builder = std::fs::DirBuilder::new();
+            builder.recursive(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
+            }
+            builder.create(&dir).map_err(|e| e.to_string())?;
+        }
+        #[cfg_attr(not(unix), allow(unused_variables))]
+        let meta = match dir.symlink_metadata() {
+            Ok(m) if m.is_dir() => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            _ => return Err("Invalid local receipt directory.".into()),
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if meta.permissions().mode() & 0o077 != 0 {
+                return Err("The local receipt directory must be private.".into());
+            }
+        }
+        Ok(Some(dir.join(grok_chat_core::local::receipt_key(id))))
+    }
+}
+
+impl grok_chat_core::local::ActionStore for SessionStore {
+    fn read(&self, id: &str) -> Result<Option<Vec<u8>>, String> {
+        let Some(path) = self.receipt(id, false)? else {
+            return Ok(None);
+        };
+        match path.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Ok(m) if m.is_file() && m.len() <= ACTION_BYTES as u64 => (),
+            _ => return Err("Invalid local action receipt.".into()),
+        }
+        let mut data = Vec::new();
+        std::fs::File::open(path)
+            .and_then(|f| f.take(ACTION_BYTES as u64 + 1).read_to_end(&mut data))
+            .map_err(|e| e.to_string())?;
+        if data.len() > ACTION_BYTES {
+            return Err("Oversized local action receipt.".into());
+        }
+        Ok(Some(data))
+    }
+
+    fn write(&self, id: &str, contents: Option<&[u8]>) -> Result<(), String> {
+        let mut pending = self.awaiting_save.lock().expect("receipt lock poisoned");
+        if pending.as_ref().is_some_and(|p| p.chat == id) {
+            *pending = None;
+        }
+        self.write_receipt(id, contents)
+    }
+
+    fn answered(&self, chat: &str, count: usize, reply: &str) -> Result<(), String> {
+        *self.awaiting_save.lock().expect("receipt lock poisoned") = Some(Answered {
+            chat: chat.into(),
+            count,
+            digest: grok_chat_core::local::receipt_key(reply),
+        });
+        Ok(())
+    }
+}
+
+impl SessionStore {
+    fn write_receipt(&self, id: &str, contents: Option<&[u8]>) -> Result<(), String> {
+        let Some(path) = self.receipt(id, contents.is_some())? else {
+            return Ok(());
+        };
+        if let Some(bytes) = contents {
+            if bytes.len() > ACTION_BYTES {
+                return Err("Oversized local action receipt.".into());
+            }
+            return Self::atomic_write(&path, bytes);
+        }
+        match std::fs::remove_file(&path) {
+            Ok(()) => {
+                #[cfg(unix)]
+                std::fs::File::open(path.parent().unwrap())
+                    .and_then(|f| f.sync_all())
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+
+// The Wisp picker remembers only a catalog ID (which includes its context
+// preset) and effort. No conversation, Tools permission or provider config.
+#[derive(Serialize, Deserialize)]
+struct LocalChoice {
+    model: String,
+    effort: String,
+}
+
+impl LocalChoice {
+    fn validate(&self) -> Result<(), String> {
+        let id = &self.model;
+        let endpoint =
+            (id.starts_with("http://") || id.starts_with("https://")) && !id.contains(['@', '?']);
+        if !(id == "auto" || id.starts_with("file:") || endpoint)
+            || id.len() > 8192
+            || self.effort.len() > 64
+            || !self
+                .effort
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
+            return Err("Invalid local selection. Choose a model and effort again.".into());
+        }
+        Ok(())
+    }
+}
+
+impl SessionStore {
+    pub fn read_local_choice(&self) -> Result<Option<(String, String)>, String> {
+        let path = self.path.with_file_name("local-choice.json");
+        let Some(bytes) = Self::read_limited(&path)? else {
+            return Ok(None);
+        };
+        let choice: LocalChoice = serde_json::from_slice(&bytes).map_err(|_| {
+            "Could not read the saved local selection. Choose a model and effort again.".to_owned()
+        })?;
+        choice.validate()?;
+        Ok(Some((choice.model, choice.effort)))
+    }
+
+    pub fn write_local_choice(&self, model: &str, effort: &str) -> Result<(), String> {
+        let choice = LocalChoice {
+            model: model.into(),
+            effort: effort.into(),
+        };
+        choice.validate()?;
+        let bytes = serde_json::to_vec(&choice).map_err(|e| e.to_string())?;
+        Self::atomic_write(&self.path.with_file_name("local-choice.json"), &bytes)
     }
 }
 
@@ -549,8 +828,158 @@ mod tests {
         let store = SessionStore {
             path: dir.join("sessions.json"),
             lock: Mutex::new(()),
+            awaiting_save: Mutex::new(None),
         };
         (store, dir)
+    }
+
+    #[test]
+    fn desktop_choice_is_standalone_and_retains_precise_local_id() {
+        let (store, dir) = store_in_temp();
+        assert_eq!(store.read_local_choice().unwrap(), None);
+        for id in [
+            "file:ctx:4096:/Data Disk/x.gguf",
+            "file:long:/path/model.gguf",
+            "auto",
+        ] {
+            store.write_local_choice(id, "medium").unwrap();
+            assert_eq!(
+                store.read_local_choice().unwrap(),
+                Some((id.into(), "medium".into()))
+            );
+        }
+        assert!(!store.path.exists());
+        assert!(store.write_local_choice("cloud-model", "default").is_err());
+        assert!(store
+            .write_local_choice("http://host/?x", "default")
+            .is_err());
+        std::fs::write(dir.join("local-choice.json"), b"bad").unwrap();
+        assert!(store.read_local_choice().is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn private_action_state_is_opaque_bounded_and_removed_with_the_chat() {
+        use grok_chat_core::local::ActionStore;
+        let (store, dir) = store_in_temp();
+        let id = "../outside";
+        assert!(store.read(id).unwrap().is_none());
+        store.write(id, Some(b"one")).unwrap();
+        store.write(id, Some(b"two")).unwrap();
+        assert_eq!(store.read(id).unwrap().unwrap(), b"two");
+        assert!(store.read("B").unwrap().is_none());
+        assert!(store.write(id, Some(&vec![0; ACTION_BYTES + 1])).is_err());
+        let path = store.receipt(id, false).unwrap().unwrap();
+        assert_eq!(path.parent().unwrap(), dir.join("local-actions"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                path.parent()
+                    .unwrap()
+                    .metadata()
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o700
+            );
+        }
+        store.delete(id).unwrap();
+        assert!(!path.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_a_matching_saved_answer_settles_the_last_effect() {
+        use grok_chat_core::local::ActionStore;
+        let (store, dir) = store_in_temp();
+        let mut chat = sample("this", "request");
+        store.write("this", Some(b"first")).unwrap();
+        store.answered("this", 2, "checked").unwrap();
+        chat.messages.push(StoredMessage {
+            math: None,
+            stats: None,
+            role: "assistant".into(),
+            content: "partial".into(),
+            thinking: None,
+            attachments: vec![],
+        });
+        store.save(chat.clone()).unwrap();
+        assert_eq!(store.read("this").unwrap().unwrap(), b"first");
+        chat.messages[1].content = "checked".into();
+        // A late save of the previous answer must not clear a newer effect.
+        store.write("this", Some(b"next")).unwrap();
+        store.save(chat.clone()).unwrap();
+        assert_eq!(store.read("this").unwrap().unwrap(), b"next");
+        store.answered("this", 2, "checked").unwrap();
+        store.save(chat).unwrap();
+        assert!(store.read("this").unwrap().is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn undo_restores_the_interrupted_chat_and_its_private_receipt() {
+        let (store, dir) = store_in_temp();
+        let mut chat = sample("a", "request");
+        chat.messages.push(StoredMessage {
+            math: None,
+            stats: None,
+            role: "assistant".into(),
+            content: format!("partial{}Stopped.", grok_chat_core::local::INTERRUPTED),
+            thinking: None,
+            attachments: vec![],
+        });
+        store.save(chat.clone()).unwrap();
+        store.write("a", Some(b"private receipt")).unwrap();
+        let deleted = store.remove("a").unwrap().unwrap();
+        assert!(store.load("a").is_err() && store.read("a").unwrap().is_none());
+        assert!(!format!("{deleted:?}").contains("private receipt"));
+        store.undo(deleted).unwrap();
+        assert_eq!(store.load("a").unwrap().messages, chat.messages);
+        assert_eq!(store.read("a").unwrap().unwrap(), b"private receipt");
+        assert!(!std::fs::read_to_string(&store.path)
+            .unwrap()
+            .contains("private receipt"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn undo_never_overwrites_a_newer_chat_or_action() {
+        let (store, dir) = store_in_temp();
+        store.save(sample("a", "old")).unwrap();
+        store.write("a", Some(b"previous")).unwrap();
+        let deleted = store.remove("a").unwrap().unwrap();
+        store.write("a", Some(b"newer")).unwrap();
+        assert!(store.undo(deleted.clone()).is_err());
+        assert_eq!(store.read("a").unwrap().unwrap(), b"newer");
+        assert!(store.load("a").is_err());
+        store.write("a", None).unwrap();
+        store.save(sample("a", "new")).unwrap();
+        assert!(store.undo(deleted).is_err());
+        assert_eq!(store.load("a").unwrap().title, "new");
+        assert!(store.read("a").unwrap().is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_receipt_cleanup_still_allows_undo_and_protection_precedes_restore() {
+        let (store, dir) = store_in_temp();
+        store.save(sample("a", "old")).unwrap();
+        let path = store.receipt("a", true).unwrap().unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let deleted = store.remove("a").unwrap().unwrap();
+        assert!(store.load("a").is_err() && store.read("a").is_err());
+        store.undo(deleted).unwrap();
+        assert!(store.read("a").is_err());
+        std::fs::remove_dir(&path).unwrap();
+        store.write("a", Some(b"interrupted")).unwrap();
+        let deleted = store.remove("a").unwrap().unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(store.undo(deleted).is_err());
+        assert!(store.load("a").is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     fn sample(id: &str, title: &str) -> StoredSession {
@@ -561,6 +990,8 @@ mod tests {
             grok_session: Some(format!("grok-{id}")),
             runtime: None,
             messages: vec![StoredMessage {
+                math: None,
+                stats: None,
                 role: "user".to_string(),
                 content: title.to_string(),
                 thinking: None,
@@ -661,6 +1092,16 @@ mod tests {
         // upsert updates in place, not duplicates
         let mut updated = sample("a", "first chat renamed");
         updated.messages.push(StoredMessage {
+            math: Some(crate::MathCheck {
+                status: crate::MathStatus::Verified,
+                detail: "Revised once.".into(),
+                original: Some("first draft".into()),
+            }),
+            stats: Some(Box::new(TurnStats {
+                prompt: Some(1_137),
+                output: Some(0),
+                ..Default::default()
+            })),
             role: "assistant".to_string(),
             content: "reply".to_string(),
             thinking: Some("some reasoning".to_string()),
@@ -670,6 +1111,20 @@ mod tests {
         assert_eq!(store.list().unwrap().len(), 2);
         let reloaded = store.load("a").unwrap();
         assert_eq!(reloaded.messages.len(), 2);
+        assert_eq!(
+            reloaded.messages[1]
+                .math
+                .as_ref()
+                .unwrap()
+                .original
+                .as_deref(),
+            Some("first draft")
+        );
+        let stats = reloaded.messages[1].stats.as_ref().unwrap();
+        assert_eq!(
+            (stats.prompt, stats.output, stats.cached),
+            (Some(1_137), Some(0), None)
+        );
         // thinking round-trips through save/load
         assert_eq!(
             reloaded.messages[1].thinking.as_deref(),

@@ -1,0 +1,52 @@
+# deb, rpm and pacman packages from one description. build.sh sets VERSION,
+# ARCH and BIN.
+name: consilium
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: utils
+maintainer: Draconitic Labs <support@draconitic.com>
+vendor: Draconitic Labs
+homepage: https://draconitic.com/consilium/
+license: Apache-2.0
+description: |
+  Chat with models on this computer and with other AI tools
+  Consilium lists the models that Ollama, LM Studio, llama.cpp, vLLM, Jan and
+  KoboldCpp are serving on this computer, starts llama-server for GGUF files,
+  and works with the Claude Code, Codex, Gemini and Grok command-line tools.
+depends:
+  - ${LIBC}
+recommends:
+  - bubblewrap
+contents:
+  - src: ${BIN}
+    expand: true
+    dst: /usr/bin/consilium
+    file_info: { mode: 0755 }
+  - src: packaging/linux/com.flintglade.consilium.desktop
+    dst: /usr/share/applications/com.flintglade.consilium.desktop
+  - src: packaging/linux/com.flintglade.consilium.metainfo.xml
+    dst: /usr/share/metainfo/com.flintglade.consilium.metainfo.xml
+  - src: desktop/icons/cluster/png/consilium-48.png
+    dst: /usr/share/icons/hicolor/48x48/apps/com.flintglade.consilium.png
+  - src: desktop/icons/cluster/png/consilium-128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/com.flintglade.consilium.png
+  - src: desktop/icons/cluster/png/consilium-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/com.flintglade.consilium.png
+  - src: LICENSE
+    dst: /usr/share/doc/consilium/copyright
+    packager: deb
+  - src: LICENSE
+    dst: /usr/share/licenses/consilium/LICENSE
+    packager: rpm
+  - src: LICENSE
+    dst: /usr/share/licenses/consilium/LICENSE
+    packager: archlinux
+  - src: THIRD_PARTY_NOTICES.txt
+    dst: /usr/share/doc/consilium/THIRD_PARTY_NOTICES.txt
+overrides:
+  rpm:
+    # 0.1 and 0.2 named the package with a capital letter.
+    replaces: [Consilium]
+rpm:
+  group: Applications/Internet

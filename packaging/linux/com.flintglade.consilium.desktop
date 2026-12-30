@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Consilium
+GenericName=AI Chat
+Comment=Chat with models on this computer and with the AI tools you already use
+Exec=consilium
+Icon=com.flintglade.consilium
+Terminal=false
+Categories=Network;Chat;
+Keywords=AI;LLM;Chat;Ollama;LM Studio;llama.cpp;GGUF;Local Models;
+StartupNotify=true
+StartupWMClass=com.flintglade.consilium
