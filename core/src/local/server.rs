@@ -1433,10 +1433,8 @@ async fn launch(
     if (native || engine.name == "Basalt") && std::env::var_os("CUDA_DEVICE_ORDER").is_none() {
         process.env("CUDA_DEVICE_ORDER", "PCI_BUS_ID");
     }
-    if native {
-        if std::env::var_os("RAYON_NUM_THREADS").is_none() {
-            process.env("RAYON_NUM_THREADS", "6");
-        }
+    if native && std::env::var_os("RAYON_NUM_THREADS").is_none() {
+        process.env("RAYON_NUM_THREADS", "6");
     }
     process
         .args(&command[1..])

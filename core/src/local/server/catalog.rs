@@ -55,9 +55,10 @@ fn volume(path: &Path) -> String {
     let mut components = path.iter().filter_map(|s| s.to_str());
     let drive = if path.starts_with("/run/media") {
         components.nth(4)
-    } else if path.starts_with("/mnt") || path.starts_with("/media") {
-        components.nth(2)
-    } else if path.starts_with("/Volumes") {
+    } else if ["/mnt", "/media", "/Volumes"]
+        .iter()
+        .any(|top| path.starts_with(top))
+    {
         components.nth(2)
     } else if path.starts_with(super::home()) {
         Some("Home")
