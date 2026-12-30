@@ -34,7 +34,8 @@ fn main() {
             .get(i + 1)
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("shots"));
-        if let Err(e) = demo::shots(&dir) {
+        let scale = args.get(i + 2).and_then(|s| s.parse().ok()).unwrap_or(1.0);
+        if let Err(e) = demo::shots(&dir, scale) {
             eprintln!("consilium: could not write the screenshots: {e}");
             std::process::exit(1);
         }

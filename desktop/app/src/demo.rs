@@ -450,7 +450,7 @@ struct Shot {
 
 fn none(_: &mut Headless<ConsApp>) {}
 
-pub fn shots(dir: &Path) -> std::io::Result<()> {
+pub fn shots(dir: &Path, scale: f32) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let shots: Vec<Shot> = vec![
         Shot {
@@ -782,7 +782,7 @@ pub fn shots(dir: &Path) -> std::io::Result<()> {
         let (w, h) = s.size;
         let field = app.field.clone();
         let opts = WindowOptions::new("Consilium").size(w, h);
-        let mut hl = Headless::new(app, opts, 1.0);
+        let mut hl = Headless::new(app, opts, scale);
         field.borrow_mut().warm(600);
         hl.send(Msg::Ignore);
         (s.act)(&mut hl);
