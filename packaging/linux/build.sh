@@ -41,7 +41,7 @@ done
 
 app="$work/Consilium.AppDir"
 mkdir -p "$app/usr"
-cp -r "$tree/bin" "$tree/share" "$app/usr/"
+cp -R "$tree/bin" "$tree/share" "$app/usr/"
 ln -s "usr/share/applications/$id.desktop" "$app/$id.desktop"
 ln -s "usr/share/icons/hicolor/256x256/apps/$id.png" "$app/$id.png"
 ln -s "$id.png" "$app/.DirIcon"

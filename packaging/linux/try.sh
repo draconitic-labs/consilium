@@ -10,7 +10,8 @@ sudo apt-get update -qq
 sudo apt-get install -qq -y rpm xvfb >/dev/null
 
 one() {
-  local found=("$dist"/$1)
+  local found
+  mapfile -t found < <(compgen -G "$dist/$1")
   [[ ${#found[@]} == 1 && -s "${found[0]}" ]] || { echo "expected one $1" >&2; exit 1; }
   echo "${found[0]}"
 }
