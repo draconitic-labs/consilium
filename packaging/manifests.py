@@ -133,7 +133,7 @@ write("aur/PKGBUILD", dedent(f'''\
     arch=('x86_64' 'aarch64')
     url="{page}"
     license=('Apache-2.0')
-    depends=('glibc' 'gcc-libs')
+    depends=('glibc' 'libgcc')
     optdepends=('bubblewrap: commands for local models, in a sandbox'
                 'llama.cpp: start GGUF files'
                 'ollama: serve models')
@@ -160,7 +160,7 @@ write("aur/.SRCINFO", "".join(line.replace("    ", "\t") for line in dedent(f'''
         arch = aarch64
         license = Apache-2.0
         depends = glibc
-        depends = gcc-libs
+        depends = libgcc
         optdepends = bubblewrap: commands for local models, in a sandbox
         optdepends = llama.cpp: start GGUF files
         optdepends = ollama: serve models
