@@ -150,3 +150,41 @@ write("aur/PKGBUILD", dedent(f'''\
       cp -r bin share "$pkgdir/usr/"
     }}
     '''))
+write("aur/.SRCINFO", "".join(line.replace("    ", "\t") for line in dedent(f'''\
+    pkgbase = consilium-bin
+        pkgdesc = {about}
+        pkgver = {version}
+        pkgrel = 1
+        url = {page}
+        arch = x86_64
+        arch = aarch64
+        license = Apache-2.0
+        depends = glibc
+        depends = gcc-libs
+        optdepends = bubblewrap: commands for local models, in a sandbox
+        optdepends = llama.cpp: start GGUF files
+        optdepends = ollama: serve models
+        provides = consilium
+        conflicts = consilium
+        source_x86_64 = {base}/consilium-{version}-linux-x86_64.tar.gz
+        sha256sums_x86_64 = {arch[0]}
+        source_aarch64 = {base}/consilium-{version}-linux-aarch64.tar.gz
+        sha256sums_aarch64 = {arch[1]}
+
+    pkgname = consilium-bin
+    ''').splitlines(True)))
+# The license of these packaging files, which AUR asks for. Consilium has its own.
+write("aur/LICENSE", dedent('''\
+    Copyright Draconitic Labs
+
+    Permission to use, copy, modify, and/or distribute this software for
+    any purpose with or without fee is hereby granted.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL
+    WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES
+    OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE
+    FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY
+    DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER
+    IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
+    OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+    '''))
